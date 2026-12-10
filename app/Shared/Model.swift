@@ -95,7 +95,10 @@ struct CalendarResponse: Codable {
     var pairs: [String: [Pair]]
     var bells: [[String]]
     var week: [String: [Int]]
+    var gear_park: [String]? = nil
 }
+
+struct GearBody: Codable { var items: [String] }
 
 struct ScheduleBody: Codable {
     var bells: [[String]]

@@ -18,8 +18,9 @@ PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 
 KINDS = ["Портрет", "Репортаж", "Свадьба", "Love story", "Семейная", "Предметка",
          "Клип", "Интервью", "Контент", "Мероприятие", "Бэкстейдж", "Другое"]
-GEAR = ["Вторая камера", "24–70", "35 мм", "50 мм", "85 мм", "70–200", "Свет", "Стаб",
-        "Штатив", "Петлички", "Рекордер", "Дрон", "Отражатель", "Фон"]
+def gear_park() -> list[str]:
+    """Техника Славы — общий список с приложением (Настройки → Моя техника)."""
+    return db.get("gear_park", db.DEFAULT_GEAR) or db.DEFAULT_GEAR
 DURS = [(30, "30 мин"), (60, "1 ч"), (90, "1,5 ч"), (120, "2 ч"), (180, "3 ч"), (240, "4 ч"),
         (360, "6 ч"), (0, "без конца")]
 MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь",
@@ -302,7 +303,11 @@ def kb_time(st):
              for i in range(1, len(bells) + 1)][:3],
             [B(text=("✅ " if i in have else "") + f"{i} пара", callback_data=f"w:p:{i}")
              for i in range(1, len(bells) + 1)][3:]]
-    # 2) быстрые кнопки от пар
+    # 2) снимаю ровно на паре — время пары целиком
+    rows.append([B(text=f"📷 на {i} паре", callback_data=f"w:tp:{i}") for i in range(1, len(bells) + 1)][:3])
+    if len(bells) > 3:
+        rows.append([B(text=f"📷 на {i} паре", callback_data=f"w:tp:{i}") for i in range(4, len(bells) + 1)])
+    # 3) быстрые кнопки от пар
     quick = []
     for k, p in enumerate(pairs):
         nxt = pairs[k + 1] if k + 1 < len(pairs) else None
@@ -342,7 +347,9 @@ def kb_kind(st):
 
 def kb_gear(st):
     have = set(st["d"].get("gear") or [])
-    btns = [B(text=("✅ " if g in have else "") + g, callback_data=f"w:g:{i}") for i, g in enumerate(GEAR)]
+    park = gear_park()
+    extra = [g for g in st["d"].get("gear") or [] if g not in park]  # своё, вписанное руками
+    btns = [B(text=("✅ " if g in have else "") + g, callback_data=f"w:g:{i}") for i, g in enumerate(park + extra)]
     rows = _rows(btns, 3) + [[B(text="✍️ Своё", callback_data="w:f:gear"),
                               B(text="Готово ›", callback_data="w:gd")]]
     return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
@@ -487,7 +494,9 @@ def view(st, month=None):
         pairs = sch.pairs_for(date.fromisoformat(d["date"]))
         wd = ["понедельники", "вторники", "среды", "четверги", "пятницы", "субботы", "воскресенья"][date.fromisoformat(d["date"]).weekday()]
         extra = ("\n🎓 Пары: " + ", ".join(f"{p['n']}) {p['start']}–{p['end']}" for p in pairs) if pairs
-                 else "\n🎓 Пар не отмечено") + f"\n<i>Отметь пары этого дня кнопками сверху — запомню на все {wd}. 🎓 у часа = на паре.</i>"
+                 else "\n🎓 Пар не отмечено") + (f"\n<i>Верхние кнопки — пары этого дня (запомню на все {wd}). "
+                                                  f"«📷 на N паре» — снимаешь во время пары, время подставлю целиком. "
+                                                  f"🎓 у часа = на паре.</i>")
     else:
         extra = ""
     head = card(d, False) if any(d.get(k) for k in ("date", "kind", "note", "gear", "deadline")) else "📷 <b>Новая съёмка</b>"
@@ -603,6 +612,12 @@ async def cb_wizard(c: CallbackQuery):
             if old and not st["chain"]:  # при переносе длительность сохраняется
                 d["end"] = sch.from_min(min(sch.to_min(arg) + old, 23 * 60 + 59))
         next_step(st, "time")
+    elif act == "tp":  # съёмка на N паре: начало и конец пары
+        s_, e_ = db.get("bells", db.DEFAULT_BELLS)[int(arg) - 1]
+        d["start"], d["end"] = s_, e_
+        next_step(st, "time")
+        if st["step"] == "dur":  # длительность уже понятна
+            next_step(st, "dur")
     elif act == "u":
         mins = int(arg)
         d["end"] = sch.from_min(min(sch.to_min(d["start"]) + mins, 23 * 60 + 59)) if mins and d.get("start") else None
@@ -611,7 +626,9 @@ async def cb_wizard(c: CallbackQuery):
         d["kind"] = "" if arg == "-" else KINDS[int(arg)]
         next_step(st, "kind")
     elif act == "g":
-        g = GEAR[int(arg)]
+        park = gear_park()
+        allg = park + [x for x in d.get("gear") or [] if x not in park]
+        g = allg[int(arg)]
         gear = d.setdefault("gear", [])
         gear.remove(g) if g in gear else gear.append(g)
     elif act == "gd":

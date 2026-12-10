@@ -12,6 +12,8 @@ final class Store: ObservableObject {
     @Published var pairs: [String: [Pair]] = [:]
     @Published var bells: [[String]] = [["10:00", "11:30"], ["11:40", "13:10"], ["13:40", "15:10"], ["15:20", "16:50"], ["17:00", "18:30"]]
     @Published var week: [String: [Int]] = [:]
+    /// Своя техника (Настройки → Моя техника), общая с ботом.
+    @Published var gearPark: [String] = gearPresets
     @Published var loading = false
     @Published var error: String?
     @Published var lastSync: Date?
@@ -98,6 +100,7 @@ final class Store: ObservableObject {
             pairs = r.pairs
             bells = r.bells
             week = r.week
+            if let g = r.gear_park, !g.isEmpty { gearPark = g }
             lastSync = Date()
             error = nil
             saveCache(data)
@@ -128,6 +131,17 @@ final class Store: ObservableObject {
         do {
             _ = try await request("/api/shoots/\(id)", method: "DELETE")
             shoots.removeAll { $0.id == id }
+            await refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func saveGear(_ items: [String]) async {
+        gearPark = items
+        guard !demo else { return }
+        do {
+            _ = try await request("/api/gear", method: "PUT", body: try JSONEncoder().encode(GearBody(items: items)))
             await refresh()
         } catch {
             self.error = error.localizedDescription
@@ -218,6 +232,7 @@ final class Store: ObservableObject {
         guard let data = try? Data(contentsOf: cacheURL),
               let r = try? JSONDecoder().decode(CalendarResponse.self, from: data) else { return }
         shoots = r.shoots; pairs = r.pairs; bells = r.bells; week = r.week
+        if let g = r.gear_park, !g.isEmpty { gearPark = g }
     }
 
     // MARK: — напоминания (локальные, без серверов Эпл)

@@ -8,3 +8,4 @@ app/icon_preview.png
 .gh_remote.sh
 .gh_push.sh
 app/screens/
+install/

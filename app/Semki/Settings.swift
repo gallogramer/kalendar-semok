@@ -81,6 +81,23 @@ struct SettingsScreen: View {
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
 
+                        NavigationLink(value: "gear") {
+                            HStack(spacing: 14) {
+                                Image(systemName: "camera.aperture").font(.title2).foregroundStyle(Theme.accent)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Моя техника").font(.headline)
+                                    Text(store.gearPark.prefix(6).joined(separator: " · ") + (store.gearPark.count > 6 ? " …" : ""))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .padding(16)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+
                         card("Фон") {
                             HStack(spacing: 0) {
                                 ForEach(Array(Theme.looks.enumerated()), id: \.offset) { i, l in
@@ -205,7 +222,9 @@ struct SettingsScreen: View {
                 }
             }
             .navigationTitle("Настройки")
-            .navigationDestination(for: String.self) { _ in ScheduleScreen() }
+            .navigationDestination(for: String.self) { v in
+                if v == "gear" { GearScreen() } else { ScheduleScreen() }
+            }
             .sheet(isPresented: $showSetup) { SetupView().environmentObject(store) }
             .onChange(of: pick) { _, item in
                 guard let item else { return }
@@ -223,6 +242,7 @@ struct SettingsScreen: View {
             }
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "openPairs") && path.isEmpty { path = ["pairs"] }
+                if UserDefaults.standard.bool(forKey: "openGear") && path.isEmpty { path = ["gear"] }
             }
         }
     }
@@ -253,4 +273,48 @@ struct SettingsScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
+}
+
+
+/// Парк техники: что вообще есть, из этого выбирается «что взять» на съёмку. Общий список с ботом.
+struct GearScreen: View {
+    @EnvironmentObject var store: Store
+    @State private var items: [String] = []
+    @State private var newItem = ""
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    TextField("Добавить: камера, объектив, свет…", text: $newItem).onSubmit(add)
+                    Button(action: add) { Image(systemName: "plus.circle.fill").font(.title2) }
+                        .disabled(newItem.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text("Из этого списка выбираешь «что взять» в карточке съёмки и в боте. Порядок — перетаскиванием, удалить — смахни влево.")
+            }
+            Section("Моя техника · \(items.count)") {
+                ForEach(items, id: \.self) { Text($0) }
+                    .onDelete { items.remove(atOffsets: $0); push() }
+                    .onMove { items.move(fromOffsets: $0, toOffset: $1); push() }
+            }
+            Section {
+                Button("Вернуть стандартный список") { items = gearPresets; push() }
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle("Моя техника")
+        .toolbar { EditButton() }
+        .onAppear { items = store.gearPark }
+    }
+
+    private func add() {
+        let g = newItem.trimmingCharacters(in: .whitespaces)
+        guard !g.isEmpty, !items.contains(where: { $0.lowercased() == g.lowercased() }) else { newItem = ""; return }
+        items.append(g); newItem = ""; push()
+    }
+
+    private func push() { Task { await store.saveGear(items) } }
 }

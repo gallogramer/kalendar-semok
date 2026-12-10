@@ -89,6 +89,10 @@ class ShootPatch(BaseModel):
     edit_end: str | None = None
 
 
+class GearPark(BaseModel):
+    items: list[str]
+
+
 class Schedule(BaseModel):
     bells: list[list[str]]
     week: dict[str, list[int]]
@@ -107,7 +111,7 @@ def calendar(start: str = Query(alias="from"), end: str = Query(alias="to")):
         raise HTTPException(400, "слишком длинный период")
     days = {d.isoformat(): sch.pairs_for(d) for d in sch.date_range(a, b)}
     return {"shoots": db.list_touching(start, end), "pairs": days,
-            "bells": db.get("bells"), "week": db.get("week")}
+            "bells": db.get("bells"), "week": db.get("week"), "gear_park": db.get("gear_park", db.DEFAULT_GEAR)}
 
 
 @app.post("/api/shoots", dependencies=[Depends(auth)])
@@ -129,6 +133,23 @@ def remove(sid: int):
     if not db.delete_shoot(sid):
         raise HTTPException(404, "нет такой съёмки")
     return {"ok": True}
+
+
+@app.get("/api/gear", dependencies=[Depends(auth)])
+def get_gear():
+    return {"items": db.get("gear_park", db.DEFAULT_GEAR)}
+
+
+@app.put("/api/gear", dependencies=[Depends(auth)])
+def put_gear(g: GearPark):
+    seen, items = set(), []
+    for x in g.items:
+        x = x.strip()[:40]
+        if x and x.lower() not in seen:
+            seen.add(x.lower())
+            items.append(x)
+    db.put("gear_park", items[:60])
+    return {"items": db.get("gear_park")}
 
 
 @app.get("/api/schedule", dependencies=[Depends(auth)])

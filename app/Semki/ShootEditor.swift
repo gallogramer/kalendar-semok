@@ -37,6 +37,26 @@ struct ShootEditor: View {
                     DatePicker("День", selection: $day, displayedComponents: .date)
                     Toggle("Точное время", isOn: $hasTime)
                     if hasTime {
+                        // снимаю на паре — время пары целиком
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(Array(store.bells.enumerated()), id: \.offset) { i, b in
+                                    if b.count == 2, let a = DateUtil.minutes(b[0]), let e = DateUtil.minutes(b[1]) {
+                                        let on = minutes(start) == a && minutes(end) == e
+                                        Button { start = time(a); end = time(e) } label: {
+                                            VStack(spacing: 1) {
+                                                Text("\(i + 1) пара").font(.caption.weight(.semibold))
+                                                Text("\(b[0])–\(b[1])").font(.caption2.monospacedDigit())
+                                            }
+                                        }
+                                        .buttonStyle(.glass)
+                                        .tint(on ? Theme.accent : nil)
+                                    }
+                                }
+                            }
+                        }
+                        Text("Снимаешь во время пары — нажми её, время подставится целиком")
+                            .font(.caption2).foregroundStyle(.secondary)
                         DatePicker("Начало", selection: $start, displayedComponents: .hourAndMinute)
                         DatePicker("Конец", selection: $end, displayedComponents: .hourAndMinute)
                         let cf = conflicts
@@ -75,9 +95,7 @@ struct ShootEditor: View {
                     TextField("Заказчик / с кем", text: $client)
                 }
                 Section("Что взять") {
-                    ChipFlow(items: Array(Set(gearPresets + gear)).sorted { a, b in
-                        (gearPresets.firstIndex(of: a) ?? 99, a) < (gearPresets.firstIndex(of: b) ?? 99, b)
-                    }, selected: gear) { g in
+                    ChipFlow(items: store.gearPark + gear.filter { !store.gearPark.contains($0) }, selected: gear) { g in
                         if let i = gear.firstIndex(of: g) { gear.remove(at: i) } else { gear.append(g) }
                     }
                     HStack {
