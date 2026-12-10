@@ -10,6 +10,11 @@ enum LiveShoot {
             UserDefaults.standard.set("живые активности выключены", forKey: "liveStatus"); return
         }
         let now = Date()
+        let hours = Double(Prefs.int("islandHours", 3))
+        if !Prefs.flag("island") {
+            for act in Activity<ShootActivityAttributes>.activities { await act.end(nil, dismissalPolicy: .immediate) }
+            return
+        }
         let cal = DateUtil.cal
         func at(_ s: Shoot, _ m: Int) -> Date {
             var c = cal.dateComponents([.year, .month, .day], from: s.day)
@@ -20,7 +25,7 @@ enum LiveShoot {
             guard let a = s.startMin else { return nil }
             return (s, at(s, a), at(s, s.endMin ?? a + 120))
         }
-        .filter { $0.2 > now && $0.1.timeIntervalSince(now) < 3 * 3600 }
+        .filter { $0.2 > now && $0.1.timeIntervalSince(now) < hours * 3600 }
         .sorted { $0.1 < $1.1 }
         .first
 

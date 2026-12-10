@@ -217,7 +217,10 @@ final class Store: ObservableObject {
             var comps = DateUtil.cal.dateComponents([.year, .month, .day], from: s.day)
             comps.hour = m / 60; comps.minute = m % 60
             guard let start = DateUtil.cal.date(from: comps) else { continue }
-            for (offset, label) in [(-2 * 3600, "через 2 часа"), (-24 * 3600, "завтра")] {
+            var marks: [(Int, String)] = []
+            if Prefs.flag("remind2h") { marks.append((-2 * 3600, "через 2 часа")) }
+            if Prefs.flag("remindDay") { marks.append((-24 * 3600, "завтра")) }
+            for (offset, label) in marks {
                 let fire = start.addingTimeInterval(TimeInterval(offset))
                 guard fire > now, fire < now.addingTimeInterval(30 * 86400) else { continue }
                 let content = UNMutableNotificationContent()

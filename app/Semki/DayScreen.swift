@@ -12,8 +12,8 @@ struct DayScreen: View {
     @EnvironmentObject var nav: Nav
     @State private var edit: EditTarget?
 
-    private let startHour = 8
-    private let endHour = 24
+    private let startHour = Prefs.dayFrom
+    private let endHour = Prefs.dayTo
     private let hourH: CGFloat = 68
 
     var body: some View {

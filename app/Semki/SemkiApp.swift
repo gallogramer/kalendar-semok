@@ -5,6 +5,13 @@ struct SemkiApp: App {
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // для снимков экрана: -demoLook N выбирает цвет фона
+        if let v = UserDefaults.standard.string(forKey: "demoLook"), let i = Int(v) {
+            UserDefaults.standard.set(i, forKey: "look")
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -30,13 +37,14 @@ struct SemkiApp: App {
 
 final class Nav: ObservableObject {
     @Published var selected: Date = DateUtil.today()
-    @Published var tab: Int = UserDefaults.standard.string(forKey: "startTab").flatMap { Int($0) } ?? 2
+    @Published var tab: Int = { let t = Prefs.int("startTab", 2); return [0, 1, 2, 3].contains(t) ? t : 2 }()
 }
 
 struct RootView: View {
     @EnvironmentObject var store: Store
     @StateObject private var nav = Nav()
     @State private var showSetup = false
+    @AppStorage("look") private var look = 0
 
     var body: some View {
         TabView(selection: $nav.tab) {
@@ -49,14 +57,15 @@ struct RootView: View {
             Tab("Период", systemImage: "list.bullet.rectangle", value: 1) {
                 PeriodScreen()
             }
-            Tab("Пары", systemImage: "graduationcap", value: 3) {
-                ScheduleScreen()
+            Tab("Настройки", systemImage: "gearshape", value: 3) {
+                SettingsScreen()
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .environment(\.timeZone, DateUtil.cal.timeZone)
         .environment(\.calendar, DateUtil.cal)
         .environmentObject(nav)
+        .id(look)
         .tint(Theme.accent)
         .fontWeight(.light)
         .preferredColorScheme(.dark)
@@ -68,11 +77,24 @@ struct RootView: View {
 }
 
 enum Theme {
-    /// мятный — как плашка «Идёт учёт» в референсе
-    static let accent = Color(red: 0.62, green: 0.93, blue: 0.70)
+    static let looks: [Look] = [
+        Look(name: "Мята", accent: Color(red: 0.62, green: 0.93, blue: 0.70), glow: Color(red: 0.20, green: 0.62, blue: 0.55),
+             deep: Color(red: 0.05, green: 0.35, blue: 0.30), base: Color(red: 0.01, green: 0.04, blue: 0.04)),
+        Look(name: "Океан", accent: Color(red: 0.55, green: 0.80, blue: 1.00), glow: Color(red: 0.16, green: 0.42, blue: 0.80),
+             deep: Color(red: 0.05, green: 0.16, blue: 0.42), base: Color(red: 0.01, green: 0.02, blue: 0.06)),
+        Look(name: "Закат", accent: Color(red: 1.00, green: 0.72, blue: 0.45), glow: Color(red: 0.85, green: 0.38, blue: 0.20),
+             deep: Color(red: 0.42, green: 0.10, blue: 0.12), base: Color(red: 0.05, green: 0.02, blue: 0.02)),
+        Look(name: "Сирень", accent: Color(red: 0.82, green: 0.72, blue: 1.00), glow: Color(red: 0.50, green: 0.32, blue: 0.85),
+             deep: Color(red: 0.24, green: 0.10, blue: 0.40), base: Color(red: 0.03, green: 0.02, blue: 0.06)),
+        Look(name: "Графит", accent: Color(red: 0.88, green: 0.88, blue: 0.90), glow: Color(red: 0.38, green: 0.40, blue: 0.44),
+             deep: Color(red: 0.16, green: 0.17, blue: 0.19), base: Color(red: 0.02, green: 0.02, blue: 0.03)),
+    ]
+    static var look: Look { looks[min(max(Prefs.int("look", 0), 0), looks.count - 1)] }
+    /// акцент кнопок — по выбранному фону
+    static var accent: Color { look.accent }
     /// янтарный — круглая кнопка паузы
     static let amber = Color(red: 0.78, green: 0.55, blue: 0.16)
-    static let teal = Color(red: 0.20, green: 0.62, blue: 0.55)
+    static var teal: Color { look.glow }
     static let pair = Color(white: 0.62)
 
     static let palette: [Color] = [
@@ -97,27 +119,35 @@ enum Theme {
 
 /// Тёмный фон с мятно-бирюзовыми световыми бликами «крестом», медленно дышит.
 struct LightLeakBackground: View {
+    @AppStorage("look") private var lookIndex = 0
+    @AppStorage("still") private var still = false
+    @AppStorage("glowLevel") private var glowLevel = 1.0
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { tl in
+        let l = Theme.looks[min(max(lookIndex, 0), Theme.looks.count - 1)]
+        let k = min(max(glowLevel, 0.2), 1.4)
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             GeometryReader { g in
                 let w = g.size.width, h = g.size.height
                 ZStack {
-                    Color(red: 0.01, green: 0.04, blue: 0.04)
-                    beam(width: w * 0.42, length: h * 1.6, angle: 38 + sin(t / 9) * 4)
+                    l.base
+                    beam(l, k, width: w * 0.42, length: h * 1.6, angle: 38 + sin(t / 9) * 4)
                         .offset(x: w * 0.18 + CGFloat(sin(t / 7)) * 14, y: -h * 0.05)
-                    beam(width: w * 0.34, length: h * 1.5, angle: -42 + cos(t / 11) * 4)
+                    beam(l, k, width: w * 0.34, length: h * 1.5, angle: -42 + cos(t / 11) * 4)
                         .offset(x: -w * 0.12, y: h * 0.05 + CGFloat(cos(t / 8)) * 18)
+                    Group {
                     Circle()
-                        .fill(Theme.teal.opacity(0.55))
+                        .fill(l.glow.opacity(0.55))
                         .frame(width: w * 1.1)
                         .blur(radius: 120)
                         .offset(x: w * 0.3, y: -h * 0.32)
                     Circle()
-                        .fill(Color(red: 0.05, green: 0.35, blue: 0.30).opacity(0.7))
+                        .fill(l.deep.opacity(0.7))
                         .frame(width: w)
                         .blur(radius: 110)
                         .offset(x: -w * 0.35, y: h * 0.38)
+                    }
+                    .opacity(min(k, 1))
                     LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
                 }
                 .frame(width: w, height: h)
@@ -127,15 +157,15 @@ struct LightLeakBackground: View {
         .allowsHitTesting(false)
     }
 
-    private func beam(width: CGFloat, length: CGFloat, angle: Double) -> some View {
+    private func beam(_ l: Look, _ k: Double, width: CGFloat, length: CGFloat, angle: Double) -> some View {
         Capsule()
-            .fill(LinearGradient(colors: [.clear, Theme.teal.opacity(0.7), Color(red: 0.75, green: 1, blue: 0.95).opacity(0.85),
-                                          Theme.teal.opacity(0.7), .clear],
+            .fill(LinearGradient(colors: [.clear, l.glow.opacity(0.7), l.accent.opacity(0.85),
+                                          l.glow.opacity(0.7), .clear],
                                  startPoint: .leading, endPoint: .trailing))
             .frame(width: width, height: length)
             .blur(radius: 46)
             .rotationEffect(.degrees(angle))
-            .opacity(0.55)
+            .opacity(0.55 * k)
     }
 }
 
@@ -206,3 +236,4 @@ struct SetupView: View {
         .interactiveDismissDisabled(!store.configured)
     }
 }
+

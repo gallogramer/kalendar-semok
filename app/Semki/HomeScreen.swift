@@ -289,7 +289,7 @@ struct MonthCard: View {
         }
         .padding(18)
         .glassEffect(.regular.tint(.white.opacity(0.04)), in: .rect(cornerRadius: 30))
-        .sensoryFeedback(.selection, trigger: selected)
+        .sensoryFeedback(.selection, trigger: selected) { _, _ in Prefs.flag("haptics") }
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in
             if v.translation.width < -40 { shift(1) } else if v.translation.width > 40 { shift(-1) }
         })

@@ -113,11 +113,9 @@ struct PeriodScreen: View {
 struct ScheduleScreen: View {
     @EnvironmentObject var store: Store
     @State private var week: [String: [Int]] = [:]
-    @State private var showSetup = false
     private let days = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
 
     var body: some View {
-        NavigationStack {
             ZStack {
                 Theme.background
                 ScrollView {
@@ -157,20 +155,6 @@ struct ScheduleScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .glassEffect(.regular, in: .rect(cornerRadius: 20))
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Синхронизация").font(.headline)
-                            if let t = store.lastSync {
-                                Text("Обновлено в " + DateUtil.fmt("HH:mm", t)).font(.callout).foregroundStyle(.secondary)
-                            }
-                            if let e = store.error { Text(e).font(.callout).foregroundStyle(.red) }
-                            HStack {
-                                Button("Обновить") { Task { await store.refresh() } }.buttonStyle(.glass)
-                                Button("Подключение") { showSetup = true }.buttonStyle(.glass)
-                            }
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
                     }
                     .padding()
                     .padding(.bottom, 100)
@@ -179,8 +163,6 @@ struct ScheduleScreen: View {
             .navigationTitle("Пары")
             .onAppear { week = store.week }
             .onChange(of: store.week) { _, w in week = w }
-            .sheet(isPresented: $showSetup) { SetupView().environmentObject(store) }
-        }
     }
 
     private func toggle(day: Int, n: Int) {
