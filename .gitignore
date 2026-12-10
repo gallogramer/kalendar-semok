@@ -1,0 +1,7 @@
+server/.venv/
+server/*.sqlite3
+server/run.log
+server/__pycache__/
+app/build/
+app/*.xcodeproj/
+app/icon_preview.png

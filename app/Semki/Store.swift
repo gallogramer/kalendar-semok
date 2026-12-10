@@ -1,0 +1,199 @@
+import Foundation
+import SwiftUI
+import UserNotifications
+
+@MainActor
+final class Store: ObservableObject {
+    @AppStorage("server") var server: String = ""
+    @AppStorage("token") var token: String = ""
+
+    @Published var shoots: [Shoot] = []
+    @Published var pairs: [String: [Pair]] = [:]
+    @Published var bells: [[String]] = [["10:00", "11:30"], ["11:40", "13:10"], ["13:40", "15:10"], ["15:20", "16:50"], ["17:00", "18:30"]]
+    @Published var week: [String: [Int]] = [:]
+    @Published var loading = false
+    @Published var error: String?
+    @Published var lastSync: Date?
+
+    private var loadedFrom = DateUtil.add(-31, to: DateUtil.today())
+    private var loadedTo = DateUtil.add(120, to: DateUtil.today())
+
+    var configured: Bool { !server.isEmpty && !token.isEmpty }
+
+    init() { loadCache() }
+
+    // MARK: — сеть
+
+    private func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
+        var base = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !base.hasPrefix("http") { base = "https://" + base }
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: base + path) else { throw URLError(.badURL) }
+        var r = URLRequest(url: url, timeoutInterval: 20)
+        r.httpMethod = method
+        r.setValue("Bearer \(token.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
+        if let body {
+            r.httpBody = body
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if http.statusCode == 401 { throw NSError(domain: "semki", code: 401, userInfo: [NSLocalizedDescriptionKey: "Неверный ключ — возьми новый в боте командой /link"]) }
+        guard (200..<300).contains(http.statusCode) else {
+            throw NSError(domain: "semki", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Сервер ответил \(http.statusCode)"])
+        }
+        return data
+    }
+
+    func refresh(around date: Date? = nil) async {
+        guard configured else { return }
+        if let d = date {
+            loadedFrom = min(loadedFrom, DateUtil.add(-45, to: d))
+            loadedTo = max(loadedTo, DateUtil.add(60, to: d))
+        }
+        loading = true
+        defer { loading = false }
+        do {
+            let path = "/api/calendar?from=\(DateUtil.key(loadedFrom))&to=\(DateUtil.key(loadedTo))"
+            let data = try await request(path)
+            let r = try JSONDecoder().decode(CalendarResponse.self, from: data)
+            shoots = r.shoots
+            pairs = r.pairs
+            bells = r.bells
+            week = r.week
+            lastSync = Date()
+            error = nil
+            saveCache(data)
+            await scheduleReminders()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func save(_ draft: ShootDraft, id: Int?) async -> Bool {
+        do {
+            let body = try JSONEncoder().encode(draft)
+            if let id {
+                _ = try await request("/api/shoots/\(id)", method: "PATCH", body: body)
+            } else {
+                _ = try await request("/api/shoots", method: "POST", body: body)
+            }
+            await refresh()
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func delete(_ id: Int) async {
+        do {
+            _ = try await request("/api/shoots/\(id)", method: "DELETE")
+            shoots.removeAll { $0.id == id }
+            await refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func saveSchedule(week newWeek: [String: [Int]]) async {
+        do {
+            let body = try JSONEncoder().encode(ScheduleBody(bells: bells, week: newWeek))
+            _ = try await request("/api/schedule", method: "PUT", body: body)
+            await refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: — выборки
+
+    func shoots(on d: Date) -> [Shoot] {
+        let k = DateUtil.key(d)
+        return shoots.filter { $0.date == k }.sorted { ($0.startMin ?? -1) < ($1.startMin ?? -1) }
+    }
+
+    func pairs(on d: Date) -> [Pair] {
+        if let p = pairs[DateUtil.key(d)] { return p }
+        // вне загруженного периода считаем по недельному расписанию
+        let wd = DateUtil.cal.component(.weekday, from: d)       // 1 = вс
+        let iso = wd == 1 ? 7 : wd - 1
+        return (week[String(iso)] ?? []).sorted().compactMap { n in
+            guard n >= 1, n <= bells.count, bells[n - 1].count == 2 else { return nil }
+            return Pair(n: n, start: bells[n - 1][0], end: bells[n - 1][1])
+        }
+    }
+
+    func conflicts(_ s: Shoot) -> [Pair] {
+        guard let a = s.startMin, let b = s.endMin else { return [] }
+        return pairs(on: s.day).filter { a < $0.endMin && $0.startMin < b }
+    }
+
+    func shoots(from a: Date, to b: Date) -> [Shoot] {
+        let ka = DateUtil.key(a), kb = DateUtil.key(b)
+        return shoots.filter { $0.date >= ka && $0.date <= kb }
+            .sorted { ($0.date, $0.startMin ?? -1) < ($1.date, $1.startMin ?? -1) }
+    }
+
+    /// Свободные окна дня между 9:00 и 23:00 длиной от 40 минут.
+    func freeWindows(on d: Date) -> [(Int, Int)] {
+        var busy = pairs(on: d).map { ($0.startMin, $0.endMin) }
+        busy += shoots(on: d).compactMap { s in s.startMin.map { ($0, s.endMin ?? $0 + 120) } }
+        busy.sort { $0.0 < $1.0 }
+        var cur = 9 * 60
+        if DateUtil.isToday(d) { cur = max(cur, DateUtil.nowMinutes()) }
+        var out: [(Int, Int)] = []
+        for (a, b) in busy {
+            if a - cur >= 40 { out.append((cur, a)) }
+            cur = max(cur, b)
+        }
+        if 23 * 60 - cur >= 40 { out.append((cur, 23 * 60)) }
+        return out
+    }
+
+    // MARK: — кэш
+
+    private var cacheURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("calendar.json")
+    }
+
+    private func saveCache(_ data: Data) { try? data.write(to: cacheURL) }
+
+    private func loadCache() {
+        guard let data = try? Data(contentsOf: cacheURL),
+              let r = try? JSONDecoder().decode(CalendarResponse.self, from: data) else { return }
+        shoots = r.shoots; pairs = r.pairs; bells = r.bells; week = r.week
+    }
+
+    // MARK: — напоминания (локальные, без серверов Эпл)
+
+    func requestNotifications() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+    }
+
+    private func scheduleReminders() async {
+        let c = UNUserNotificationCenter.current()
+        c.removeAllPendingNotificationRequests()
+        let now = Date()
+        for s in shoots {
+            guard let m = s.startMin else { continue }
+            var comps = DateUtil.cal.dateComponents([.year, .month, .day], from: s.day)
+            comps.hour = m / 60; comps.minute = m % 60
+            guard let start = DateUtil.cal.date(from: comps) else { continue }
+            for (offset, label) in [(-2 * 3600, "через 2 часа"), (-24 * 3600, "завтра")] {
+                let fire = start.addingTimeInterval(TimeInterval(offset))
+                guard fire > now, fire < now.addingTimeInterval(30 * 86400) else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = "📷 \(s.title) — \(label)"
+                var body = "\(s.start ?? "")"
+                if !s.place.isEmpty { body += " · \(s.place)" }
+                if !s.gear.isEmpty { body += "\nВзять: " + s.gear.joined(separator: ", ") }
+                content.body = body
+                content.sound = .default
+                let fc = DateUtil.cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                let trig = UNCalendarNotificationTrigger(dateMatching: fc, repeats: false)
+                try? await c.add(UNNotificationRequest(identifier: "s\(s.id)\(offset)", content: content, trigger: trig))
+            }
+        }
+    }
+}

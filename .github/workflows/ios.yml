@@ -1,0 +1,42 @@
+name: ios
+on:
+  push:
+    paths: ["app/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Project
+        run: brew install xcodegen && cd app && xcodegen generate
+      - name: Build
+        run: |
+          cd app
+          set -o pipefail
+          xcodebuild -project Semki.xcodeproj -scheme Semki -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 \
+            | tee build.log | grep -E "error:|warning: unre|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/Semki.app
+      - name: Errors
+        if: failure()
+        run: grep -n -B2 -A6 "error:" app/build.log | head -200 || true
+      - name: Package
+        run: |
+          cd app
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Semki.app Payload/
+          zip -qry Semki.ipa Payload
+          ls -la Semki.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Semki-ipa
+          path: app/Semki.ipa
+          retention-days: 30

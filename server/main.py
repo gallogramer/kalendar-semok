@@ -1,0 +1,126 @@
+"""Сервер: бот + маленький сайт для приложения и подписки Календаря.
+
+Запуск: uvicorn main:app --host 127.0.0.1 --port 8090
+Переменные: BOT_TOKEN, ANTHROPIC_API_KEY, PUBLIC_URL, SHOOTS_DB (необязательно).
+"""
+import asyncio
+import os
+import secrets
+from contextlib import asynccontextmanager
+from datetime import date, timedelta
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.responses import Response
+from pydantic import BaseModel
+
+import bot
+import db
+import ics
+import schedule as sch
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init()
+    task = None
+    if os.environ.get("BOT_TOKEN"):
+        task = asyncio.create_task(bot.run_bot(os.environ["BOT_TOKEN"]))
+    yield
+    if task:
+        task.cancel()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+def auth(authorization: str = Header(default="")):
+    tok = authorization.removeprefix("Bearer ").strip()
+    if not tok or not secrets.compare_digest(tok, db.get("api_token", "")):
+        raise HTTPException(401, "нет доступа")
+
+
+class ShootIn(BaseModel):
+    date: str
+    start: str | None = None
+    end: str | None = None
+    title: str
+    kind: str = ""
+    place: str = ""
+    client: str = ""
+    gear: list[str] = []
+    note: str = ""
+    color: str = ""
+
+
+class ShootPatch(BaseModel):
+    date: str | None = None
+    start: str | None = None
+    end: str | None = None
+    title: str | None = None
+    kind: str | None = None
+    place: str | None = None
+    client: str | None = None
+    gear: list[str] | None = None
+    note: str | None = None
+    color: str | None = None
+
+
+class Schedule(BaseModel):
+    bells: list[list[str]]
+    week: dict[str, list[int]]
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/api/calendar", dependencies=[Depends(auth)])
+def calendar(start: str = Query(alias="from"), end: str = Query(alias="to")):
+    """Съёмки и пары за период — всё, что нужно приложению для экрана."""
+    a, b = date.fromisoformat(start), date.fromisoformat(end)
+    if (b - a).days > 400:
+        raise HTTPException(400, "слишком длинный период")
+    days = {d.isoformat(): sch.pairs_for(d) for d in sch.date_range(a, b)}
+    return {"shoots": db.list_shoots(start, end), "pairs": days,
+            "bells": db.get("bells"), "week": db.get("week")}
+
+
+@app.post("/api/shoots", dependencies=[Depends(auth)])
+def create(s: ShootIn):
+    return db.add_shoot(s.model_dump())
+
+
+@app.patch("/api/shoots/{sid}", dependencies=[Depends(auth)])
+def patch(sid: int, s: ShootPatch):
+    data = s.model_dump(exclude_unset=True)
+    r = db.update_shoot(sid, data)
+    if not r:
+        raise HTTPException(404, "нет такой съёмки")
+    return r
+
+
+@app.delete("/api/shoots/{sid}", dependencies=[Depends(auth)])
+def remove(sid: int):
+    if not db.delete_shoot(sid):
+        raise HTTPException(404, "нет такой съёмки")
+    return {"ok": True}
+
+
+@app.get("/api/schedule", dependencies=[Depends(auth)])
+def get_schedule():
+    return {"bells": db.get("bells"), "week": db.get("week")}
+
+
+@app.put("/api/schedule", dependencies=[Depends(auth)])
+def put_schedule(s: Schedule):
+    db.put("bells", s.bells)
+    db.put("week", {str(k): sorted(set(v)) for k, v in s.week.items()})
+    return {"bells": db.get("bells"), "week": db.get("week")}
+
+
+@app.get("/cal/{token}.ics")
+def subscription(token: str, pairs: int = 1):
+    if not secrets.compare_digest(token, db.get("api_token", "")):
+        raise HTTPException(404)
+    return Response(ics.build(with_pairs=bool(pairs)), media_type="text/calendar; charset=utf-8")

@@ -1,0 +1,153 @@
+"""База съёмок: один файл SQLite рядом с ботом."""
+import json
+import os
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+DB_PATH = Path(os.environ.get("SHOOTS_DB", Path(__file__).with_name("shoots.sqlite3")))
+
+# Звонки пар (Слава, 10.12.2026)
+DEFAULT_BELLS = [
+    ["10:00", "11:30"],
+    ["11:40", "13:10"],
+    ["13:40", "15:10"],
+    ["15:20", "16:50"],
+    ["17:00", "18:30"],
+]
+# По каким дням какие пары: ключ — день недели 1..7 (пн..вс), значение — номера пар.
+DEFAULT_WEEK = {"1": [], "2": [], "3": [], "4": [], "5": [], "6": [], "7": []}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS shoots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,            -- 2026-12-14
+    start TEXT,                    -- 14:00 или NULL (весь день / время не известно)
+    end TEXT,                      -- 16:00 или NULL
+    title TEXT NOT NULL,
+    kind TEXT DEFAULT '',          -- тип съёмки
+    place TEXT DEFAULT '',
+    client TEXT DEFAULT '',
+    gear TEXT DEFAULT '[]',        -- JSON-список техники
+    note TEXT DEFAULT '',
+    source TEXT DEFAULT '',        -- исходное сообщение
+    color TEXT DEFAULT '',
+    reminded INTEGER DEFAULT 0,
+    created TEXT DEFAULT (datetime('now')),
+    updated TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS shoots_date ON shoots(date);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+FIELDS = ["date", "start", "end", "title", "kind", "place", "client", "gear", "note", "source", "color"]
+
+
+@contextmanager
+def conn():
+    c = sqlite3.connect(DB_PATH)
+    c.row_factory = sqlite3.Row
+    try:
+        yield c
+        c.commit()
+    finally:
+        c.close()
+
+
+def init():
+    with conn() as c:
+        c.executescript(SCHEMA)
+    if get("api_token") is None:
+        put("api_token", secrets.token_urlsafe(24))
+    if get("bells") is None:
+        put("bells", DEFAULT_BELLS)
+    if get("week") is None:
+        put("week", DEFAULT_WEEK)
+
+
+def get(key, default=None):
+    with conn() as c:
+        r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return json.loads(r["value"]) if r else default
+
+
+def put(key, value):
+    with conn() as c:
+        c.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, json.dumps(value, ensure_ascii=False)),
+        )
+
+
+def _row(r):
+    d = dict(r)
+    try:
+        d["gear"] = json.loads(d.get("gear") or "[]")
+    except ValueError:
+        d["gear"] = []
+    return d
+
+
+def _clean(data):
+    out = {}
+    for k in FIELDS:
+        if k in data:
+            v = data[k]
+            if k == "gear":
+                v = json.dumps(v if isinstance(v, list) else [x.strip() for x in str(v or "").split(",") if x.strip()],
+                               ensure_ascii=False)
+            elif v is None and k not in ("start", "end"):
+                v = ""
+            out[k] = v
+    return out
+
+
+def add_shoot(data) -> dict:
+    d = _clean(data)
+    cols = ",".join(d)
+    with conn() as c:
+        cur = c.execute(f"INSERT INTO shoots({cols}) VALUES({','.join('?' * len(d))})", list(d.values()))
+        sid = cur.lastrowid
+    return get_shoot(sid)
+
+
+def update_shoot(sid, data) -> dict | None:
+    d = _clean(data)
+    if not d:
+        return get_shoot(sid)
+    sets = ",".join(f"{k}=?" for k in d) + ",updated=datetime('now'),reminded=0"
+    with conn() as c:
+        c.execute(f"UPDATE shoots SET {sets} WHERE id=?", [*d.values(), sid])
+    return get_shoot(sid)
+
+
+def delete_shoot(sid) -> bool:
+    with conn() as c:
+        return c.execute("DELETE FROM shoots WHERE id=?", (sid,)).rowcount > 0
+
+
+def get_shoot(sid) -> dict | None:
+    with conn() as c:
+        r = c.execute("SELECT * FROM shoots WHERE id=?", (sid,)).fetchone()
+    return _row(r) if r else None
+
+
+def list_shoots(date_from: str, date_to: str) -> list[dict]:
+    with conn() as c:
+        rows = c.execute(
+            "SELECT * FROM shoots WHERE date BETWEEN ? AND ? ORDER BY date, COALESCE(start,'00:00')",
+            (date_from, date_to),
+        ).fetchall()
+    return [_row(r) for r in rows]
+
+
+def all_shoots() -> list[dict]:
+    with conn() as c:
+        rows = c.execute("SELECT * FROM shoots ORDER BY date, COALESCE(start,'00:00')").fetchall()
+    return [_row(r) for r in rows]
+
+
+def mark_reminded(sid):
+    with conn() as c:
+        c.execute("UPDATE shoots SET reminded=1 WHERE id=?", (sid,))
