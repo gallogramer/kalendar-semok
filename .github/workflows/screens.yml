@@ -78,6 +78,10 @@ jobs:
           sleep 4
           xcrun simctl io $U screenshot shots/island.png
           xcrun simctl terminate $U ru.slava.semki || true
+          xcrun simctl launch $U ru.slava.semki -demo YES -widgetPreview YES -widgetGlass YES -demoPhoto YES -AppleLanguages "(ru)" -AppleLocale ru_RU
+          sleep 6
+          xcrun simctl io $U screenshot shots/widgets_glass.png
+          xcrun simctl terminate $U ru.slava.semki || true
           xcrun simctl launch $U ru.slava.semki -demo YES -widgetPreview YES -demoLook 0 -AppleLanguages "(ru)" -AppleLocale ru_RU
           sleep 6
           xcrun simctl io $U screenshot shots/widgets.png

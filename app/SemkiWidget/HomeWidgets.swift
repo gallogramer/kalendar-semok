@@ -44,7 +44,7 @@ struct NextShootWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "next", provider: SemkiProvider()) { e in
             NextShootEntryView(e: e)
-                .containerBackground(for: .widget) { WStyle.background }
+                .containerBackground(for: .widget) { WidgetBG() }
                 .widgetURL(URL(string: "semki://today"))
         }
         .configurationDisplayName("Ближайшая съёмка")
@@ -55,9 +55,14 @@ struct NextShootWidget: Widget {
 
 struct NextShootEntryView: View {
     @Environment(\.widgetFamily) var family
+    @Environment(\.widgetRenderingMode) var mode
+    private var glass: Bool { mode != .fullColor || WStyle.clearChosen }
     let e: SemkiEntry
     var body: some View {
-        if family == .systemMedium { NextMediumView(snap: e.snap, now: e.date) } else { NextSmallView(snap: e.snap, now: e.date) }
+        Group {
+            if family == .systemMedium { NextMediumView(snap: e.snap, now: e.date) } else { NextSmallView(snap: e.snap, now: e.date) }
+        }
+        .environment(\.wGlass, glass)
     }
 }
 
@@ -65,7 +70,7 @@ struct DayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "day", provider: SemkiProvider()) { e in
             DayEntryView(e: e)
-                .containerBackground(for: .widget) { WStyle.background }
+                .containerBackground(for: .widget) { WidgetBG() }
                 .widgetURL(URL(string: "semki://day"))
         }
         .configurationDisplayName("День")
@@ -76,8 +81,10 @@ struct DayWidget: Widget {
 
 struct DayEntryView: View {
     @Environment(\.widgetFamily) var family
+    @Environment(\.widgetRenderingMode) var mode
+    private var glass: Bool { mode != .fullColor || WStyle.clearChosen }
     let e: SemkiEntry
-    var body: some View { DayView(snap: e.snap, now: e.date, large: family == .systemLarge) }
+    var body: some View { DayView(snap: e.snap, now: e.date, large: family == .systemLarge).environment(\.wGlass, glass) }
 }
 
 struct LockShootWidget: Widget {
@@ -118,7 +125,7 @@ struct NewShootWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "new", provider: SemkiProvider()) { _ in
             NewShootEntryView()
-                .containerBackground(for: .widget) { WStyle.background }
+                .containerBackground(for: .widget) { WidgetBG() }
                 .widgetURL(URL(string: "semki://new"))
         }
         .configurationDisplayName("Новая съёмка")
@@ -129,7 +136,9 @@ struct NewShootWidget: Widget {
 
 struct NewShootEntryView: View {
     @Environment(\.widgetFamily) var family
+    @Environment(\.widgetRenderingMode) var mode
+    private var glass: Bool { mode != .fullColor || WStyle.clearChosen }
     var body: some View {
-        if family == .accessoryCircular { NewShootCircleView() } else { NewShootSmallView() }
+        if family == .accessoryCircular { NewShootCircleView() } else { NewShootSmallView().environment(\.wGlass, glass) }
     }
 }

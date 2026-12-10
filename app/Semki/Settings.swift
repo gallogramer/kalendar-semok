@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import WidgetKit
 
 /// Редкие настройки — всё хранится на телефоне.
 enum Prefs {
@@ -52,6 +53,7 @@ struct SettingsScreen: View {
     @AppStorage("island") private var island = true
     @AppStorage("islandHours") private var islandHours = 3
     @AppStorage("haptics") private var haptics = true
+    @AppStorage("widgetClear") private var widgetClear = false
     @AppStorage("dayFrom") private var dayFrom = 8
     @AppStorage("dayTo") private var dayTo = 24
     @State private var showSetup = false
@@ -160,6 +162,22 @@ struct SettingsScreen: View {
                         }
                         .onChange(of: island) { _, _ in Task { await store.refresh() } }
                         .onChange(of: islandHours) { _, _ in Task { await store.refresh() } }
+
+                        card("Виджеты") {
+                            Picker("", selection: $widgetClear) {
+                                Text("Цветные").tag(false)
+                                Text("Прозрачные").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            Text(widgetClear
+                                 ? "Без своего фона: под виджетом обои, сверху стекло телефона, всё белое."
+                                 : "С фоном в цвет приложения. Если на телефоне включены прозрачные значки, виджеты всё равно станут стеклянными.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .onChange(of: widgetClear) { _, v in
+                            SharedBox.defaults?.set(v, forKey: "widgetClear")
+                            WidgetCenter.shared.reloadAllTimelines()
+                        }
 
                         card("Отклик") {
                             Toggle("Вибрация при нажатиях", isOn: $haptics)

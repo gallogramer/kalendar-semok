@@ -38,11 +38,21 @@ struct WidgetPreview: View {
 
     private func cap(_ t: String) -> some View { Text(t).font(.footnote).foregroundStyle(.secondary) }
 
+    private var glass: Bool { UserDefaults.standard.bool(forKey: "widgetGlass") }
+
+    @ViewBuilder
     private func home<V: View>(_ v: V, w: CGFloat, h: CGFloat) -> some View {
-        v.padding(16)
-            .frame(width: w, height: h)
-            .background(WStyle.background)
-            .clipShape(.rect(cornerRadius: 24))
+        if glass {
+            v.environment(\.wGlass, true)
+                .padding(16)
+                .frame(width: w, height: h)
+                .glassEffect(.clear, in: .rect(cornerRadius: 24))
+        } else {
+            v.padding(16)
+                .frame(width: w, height: h)
+                .background(WStyle.background)
+                .clipShape(.rect(cornerRadius: 24))
+        }
     }
 }
 

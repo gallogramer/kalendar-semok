@@ -30,6 +30,33 @@ enum WStyle {
     static func hm(_ m: Int) -> String { DateUtil.hhmm(m) }
 }
 
+/// Стеклянный вид: телефон в прозрачном режиме или выбран «прозрачный» в настройках.
+/// Тогда всё белое разной плотности — цвет даёт обои под стеклом.
+private struct WGlassKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var wGlass: Bool {
+        get { self[WGlassKey.self] }
+        set { self[WGlassKey.self] = newValue }
+    }
+}
+
+extension WStyle {
+    static func accent(_ g: Bool) -> Color { g ? .white : mint }
+    static func pill(_ g: Bool, live: Bool) -> Color { g ? .white.opacity(live ? 0.38 : 0.2) : (live ? mint : .white.opacity(0.85)) }
+    static func pillText(_ g: Bool) -> Color { g ? .white : .black.opacity(0.85) }
+    static func shoot(_ g: Bool, _ key: String) -> Color { g ? .white.opacity(0.85) : color(key) }
+    static func pairFill(_ g: Bool) -> Color { g ? .white.opacity(0.3) : pair }
+    /// прозрачные виджеты выбраны в приложении
+    static var clearChosen: Bool { SharedBox.defaults?.bool(forKey: "widgetClear") ?? false }
+}
+
+/// Фон виджета: цветной или никакого (тогда телефон кладёт своё стекло).
+struct WidgetBG: View {
+    var body: some View {
+        if WStyle.clearChosen { Color.clear } else { WStyle.background }
+    }
+}
+
 /// Отсчёт: до начала — до старта, во время — до конца. Обновляется сам.
 struct WCountdown: View {
     let item: WidgetSnapshot.Item
@@ -50,7 +77,7 @@ struct WCountdown: View {
 private struct NoData: View {
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: "camera").font(.title2).foregroundStyle(WStyle.mint)
+            Image(systemName: "camera").font(.title2)
             Text("Открой «Съёмки» один раз").font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
         }
     }
@@ -61,19 +88,21 @@ private struct NoData: View {
 struct NextSmallView: View {
     let snap: WidgetSnapshot
     let now: Date
+    @Environment(\.wGlass) private var glass
     var body: some View {
         if snap.empty { NoData() } else if let n = snap.next {
             let live = now >= n.start
             VStack(spacing: 4) {
                 Text(live ? "Идёт съёмка" : "Следующая")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.black.opacity(0.85))
+                    .foregroundStyle(WStyle.pillText(glass))
                     .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(live ? WStyle.mint : .white.opacity(0.85), in: .capsule)
+                    .background(WStyle.pill(glass, live: live), in: .capsule)
                 Spacer(minLength: 0)
                 WCountdown(item: n, now: now)
                     .font(.system(size: 30, weight: .thin))
-                    .foregroundStyle(live ? WStyle.mint : .white)
+                    .foregroundStyle(live ? WStyle.accent(glass) : .white)
+                    .widgetAccentable()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text(n.title).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
@@ -83,7 +112,7 @@ struct NextSmallView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 6) {
-                Image(systemName: "camera").font(.title2).foregroundStyle(WStyle.mint)
+                Image(systemName: "camera").font(.title2)
                 Text("Съёмок пока нет").font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -93,6 +122,7 @@ struct NextSmallView: View {
 struct NextMediumView: View {
     let snap: WidgetSnapshot
     let now: Date
+    @Environment(\.wGlass) private var glass
     var body: some View {
         if snap.empty { NoData() } else if let n = snap.next {
             let live = now >= n.start
@@ -100,12 +130,13 @@ struct NextMediumView: View {
                 VStack(spacing: 4) {
                     Text(live ? "Идёт съёмка" : "Следующая съёмка")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.black.opacity(0.85))
+                        .foregroundStyle(WStyle.pillText(glass))
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(live ? WStyle.mint : .white.opacity(0.85), in: .capsule)
+                        .background(WStyle.pill(glass, live: live), in: .capsule)
                     WCountdown(item: n, now: now)
                         .font(.system(size: 36, weight: .thin))
-                        .foregroundStyle(live ? WStyle.mint : .white)
+                        .foregroundStyle(live ? WStyle.accent(glass) : .white)
+                    .widgetAccentable()
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
                 }
@@ -138,6 +169,7 @@ struct DayView: View {
     let snap: WidgetSnapshot
     let now: Date
     let large: Bool
+    @Environment(\.wGlass) private var glass
     var body: some View {
         if snap.empty { NoData() } else {
             VStack(alignment: .leading, spacing: large ? 10 : 7) {
@@ -154,7 +186,7 @@ struct DayView: View {
                 ForEach(rows, id: \.self) { i in
                     HStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(i.isPair ? WStyle.pair : WStyle.color(i.colorKey))
+                            .fill(i.isPair ? WStyle.pairFill(glass) : WStyle.shoot(glass, i.colorKey))
                             .frame(width: 4, height: large ? 30 : 16)
                         Text("\(WStyle.hm(i.start))–\(WStyle.hm(i.end))").monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -171,7 +203,7 @@ struct DayView: View {
                 Spacer(minLength: 0)
                 if !snap.windows.isEmpty {
                     HStack(spacing: 6) {
-                        Image(systemName: "sparkles").foregroundStyle(WStyle.mint)
+                        Image(systemName: "sparkles").foregroundStyle(WStyle.accent(glass)).widgetAccentable()
                         Text("Окна: " + snap.windows.prefix(large ? 4 : 2).map { "\(WStyle.hm($0.0))–\(WStyle.hm($0.1))" }
                             .joined(separator: ", "))
                             .lineLimit(1).minimumScaleFactor(0.8)
@@ -189,6 +221,7 @@ struct DayView: View {
 struct DayStrip: View {
     let items: [WidgetSnapshot.Item]
     let now: Date
+    @Environment(\.wGlass) private var glass
 
     static func pos(_ d: Date, _ w: CGFloat) -> CGFloat {
         let from = 8.0 * 60, to = 23.0 * 60
@@ -200,10 +233,10 @@ struct DayStrip: View {
         GeometryReader { g in
             let x = { (d: Date) -> CGFloat in Self.pos(d, g.size.width) }
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.08))
+                Capsule().fill(.white.opacity(glass ? 0.14 : 0.08))
                 ForEach(items, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 4)
-                        .fill(i.isPair ? WStyle.pair.opacity(0.55) : WStyle.color(i.colorKey))
+                        .fill(i.isPair ? WStyle.pairFill(glass).opacity(0.7) : WStyle.shoot(glass, i.colorKey))
                         .frame(width: max(3, x(i.end) - x(i.start)), height: g.size.height * (i.isPair ? 0.55 : 1))
                         .offset(x: x(i.start))
                 }
@@ -294,13 +327,15 @@ struct LockCircleView: View {
 // MARK: — 5. Новая съёмка
 
 struct NewShootSmallView: View {
+    @Environment(\.wGlass) private var glass
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "plus")
                 .font(.system(size: 34, weight: .light))
-                .foregroundStyle(.black.opacity(0.85))
+                .foregroundStyle(glass ? .white : .black.opacity(0.85))
                 .frame(width: 70, height: 70)
-                .background(WStyle.mint, in: .circle)
+                .background(glass ? Color.white.opacity(0.22) : WStyle.mint, in: .circle)
+                .widgetAccentable()
             Text("Новая съёмка").font(.subheadline.weight(.medium))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
