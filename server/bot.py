@@ -28,7 +28,7 @@ WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
 
 MENU = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="➕ Съёмка")],
                                      [KeyboardButton(text="📅 Сегодня"), KeyboardButton(text="Завтра"),
-                                      KeyboardButton(text="🗓 Неделя")]],
+                                      KeyboardButton(text="🗓 Неделя"), KeyboardButton(text="🎓 Пары")]],
                            resize_keyboard=True, is_persistent=True)
 
 # черновик на каждый чат: {"d": dict, "edit_id": int|None, "step": str, "await": str|None,
@@ -146,22 +146,68 @@ async def cmd_free(m: Message):
     await m.answer("\n".join(lines), parse_mode="HTML")
 
 
+def kb_pairs() -> InlineKeyboardMarkup:
+    week = db.get("week", db.DEFAULT_WEEK)
+    n = len(db.get("bells", db.DEFAULT_BELLS))
+    rows = [[B(text="", callback_data="p:x")] + [B(text=f"{i}", callback_data="p:x") for i in range(1, n + 1)]]
+    rows[0][0] = B(text="пара →", callback_data="p:x")
+    for wd in range(1, 7):
+        on = set(week.get(str(wd), []))
+        rows.append([B(text=WD[wd - 1], callback_data=f"p:d:{wd}")] +
+                    [B(text="✅" if i in on else "·", callback_data=f"p:t:{wd}:{i}") for i in range(1, n + 1)])
+    rows.append([B(text="Готово", callback_data="p:ok")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def pairs_text() -> str:
+    bells = db.get("bells", db.DEFAULT_BELLS)
+    b = "  ".join(f"{i}) {s}–{e}" for i, (s, e) in enumerate(bells, 1))
+    return (f"<b>Пары по дням</b> — нажимай клетки, ✅ = есть пара. Нажатие на день — весь день вкл/выкл.\n\n"
+            f"<i>{b}</i>\n\n{sch.week_text()}")
+
+
 @router.message(Command("pairs"))
+@router.message(F.text == "🎓 Пары")
 async def cmd_pairs(m: Message):
     if not owner_ok(m):
         return
     arg = (m.text or "").split(maxsplit=1)
-    if len(arg) > 1:
+    if len(arg) > 1 and arg[0].startswith("/"):
         upd = sch.parse_pairs_command(arg[1])
-        if not upd:
-            return await m.answer("Не понял. Пример: /pairs пн 1-3, вт 2 4, ср нет")
-        week = db.get("week", db.DEFAULT_WEEK)
-        week.update(upd)
-        db.put("week", week)
-    bells = db.get("bells", db.DEFAULT_BELLS)
-    b = "\n".join(f"{i}) {s}–{e}" for i, (s, e) in enumerate(bells, 1))
-    await m.answer(f"<b>Звонки</b>\n{b}\n\n<b>По дням</b>\n{sch.week_text()}\n\n"
-                   "Поменять: <code>/pairs пн 1-3, вт 2 4, ср нет</code>", parse_mode="HTML")
+        if upd:
+            week = db.get("week", db.DEFAULT_WEEK)
+            week.update(upd)
+            db.put("week", week)
+    await m.answer(pairs_text(), parse_mode="HTML", reply_markup=kb_pairs())
+
+
+@router.callback_query(F.data.startswith("p:"))
+async def cb_pairs(c: CallbackQuery):
+    if not owner_ok(c):
+        return
+    parts = c.data.split(":")
+    if parts[1] == "x":
+        return await c.answer()
+    if parts[1] == "ok":
+        await c.message.edit_text(f"<b>Пары сохранены</b>\n\n{sch.week_text()}", parse_mode="HTML")
+        await c.message.answer("Поменять — кнопка «🎓 Пары» внизу.", reply_markup=MENU)
+        return await c.answer("Сохранено")
+    week = db.get("week", db.DEFAULT_WEEK)
+    n = len(db.get("bells", db.DEFAULT_BELLS))
+    wd = parts[2]
+    cur = set(week.get(wd, []))
+    if parts[1] == "d":
+        cur = set() if cur else set(range(1, n + 1))
+    else:
+        i = int(parts[3])
+        cur ^= {i}
+    week[wd] = sorted(cur)
+    db.put("week", week)
+    try:
+        await c.message.edit_text(pairs_text(), parse_mode="HTML", reply_markup=kb_pairs())
+    except Exception:
+        pass
+    await c.answer()
 
 
 @router.message(Command("link"))
