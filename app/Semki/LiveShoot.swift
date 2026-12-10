@@ -6,7 +6,9 @@ import Foundation
 @MainActor
 enum LiveShoot {
     static func sync(_ shoots: [Shoot], pairsOn: (Date) -> [Pair]) async {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            UserDefaults.standard.set("живые активности выключены", forKey: "liveStatus"); return
+        }
         let now = Date()
         let cal = DateUtil.cal
         func at(_ s: Shoot, _ m: Int) -> Date {
@@ -38,7 +40,12 @@ enum LiveShoot {
         if let act = Activity<ShootActivityAttributes>.activities.first(where: { $0.attributes.shootID == s.id }) {
             await act.update(content)
         } else {
-            _ = try? Activity.request(attributes: ShootActivityAttributes(shootID: s.id), content: content)
+            do {
+                _ = try Activity.request(attributes: ShootActivityAttributes(shootID: s.id), content: content)
+                UserDefaults.standard.set("живая съёмка запущена: \(s.title)", forKey: "liveStatus")
+            } catch {
+                UserDefaults.standard.set("живая съёмка не запустилась: \(error.localizedDescription)", forKey: "liveStatus")
+            }
         }
     }
 }

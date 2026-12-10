@@ -7,7 +7,9 @@ struct SemkiApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Group {
+                if UserDefaults.standard.bool(forKey: "livePreview") { LivePreview() } else { RootView() }
+            }
                 .environmentObject(store)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
                 .task {
