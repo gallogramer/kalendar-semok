@@ -12,8 +12,27 @@ struct Shoot: Codable, Identifiable, Hashable {
     var gear: [String]
     var note: String
     var color: String?
+    var deadline: String? = nil      // 2026-12-20 — сдать материал
+    var editDate: String? = nil      // день монтажа
+    var editStart: String? = nil     // 11:00
+    var editEnd: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, date, start, end, title, kind, place, client, gear, note, color, deadline
+        case editDate = "edit_date", editStart = "edit_start", editEnd = "edit_end"
+    }
 
     var day: Date { DateUtil.day(date) }
+    var editStartMin: Int? { editStart.flatMap(DateUtil.minutes) }
+    var editEndMin: Int? {
+        if let e = editEnd.flatMap(DateUtil.minutes) { return e }
+        return editStartMin.map { $0 + 180 }
+    }
+    /// Сколько дней до дедлайна (0 — сегодня, меньше нуля — просрочен).
+    var daysLeft: Int? {
+        guard let d = deadline else { return nil }
+        return DateUtil.cal.dateComponents([.day], from: DateUtil.today(), to: DateUtil.day(d)).day
+    }
     var startMin: Int? { start.flatMap(DateUtil.minutes) }
     var endMin: Int? {
         if let e = end.flatMap(DateUtil.minutes) { return e }
@@ -33,6 +52,34 @@ struct ShootDraft: Codable {
     var gear: [String] = []
     var note: String = ""
     var color: String = ""
+    var deadline: String? = nil
+    var editDate: String? = nil
+    var editStart: String? = nil
+    var editEnd: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case date, start, end, title, kind, place, client, gear, note, color, deadline
+        case editDate = "edit_date", editStart = "edit_start", editEnd = "edit_end"
+    }
+
+    // пустые поля отправляем как null — иначе снятый дедлайн или монтаж на сервере не сотрётся
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(date, forKey: .date)
+        try c.encode(start, forKey: .start)
+        try c.encode(end, forKey: .end)
+        try c.encode(title, forKey: .title)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(place, forKey: .place)
+        try c.encode(client, forKey: .client)
+        try c.encode(gear, forKey: .gear)
+        try c.encode(note, forKey: .note)
+        try c.encode(color, forKey: .color)
+        try c.encode(deadline, forKey: .deadline)
+        try c.encode(editDate, forKey: .editDate)
+        try c.encode(editStart, forKey: .editStart)
+        try c.encode(editEnd, forKey: .editEnd)
+    }
 }
 
 struct Pair: Codable, Hashable {

@@ -42,7 +42,9 @@ struct PeriodScreen: View {
                         ForEach(days, id: \.self) { d in
                             let ss = store.shoots(on: d)
                             let ps = store.pairs(on: d)
-                            if !ss.isEmpty || showFree {
+                            let es = store.edits(on: d)
+                            let ds = store.deadlines(on: d)
+                            if !ss.isEmpty || !es.isEmpty || !ds.isEmpty || showFree {
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
                                         Text(DateUtil.fmt("EEEE, d MMMM", d).capitalized)
@@ -59,6 +61,12 @@ struct PeriodScreen: View {
                                     ForEach(ss) { s in
                                         ShootCard(shoot: s, compact: false, conflicts: store.conflicts(s))
                                             .onTapGesture { edit = EditTarget(shoot: s, date: d) }
+                                    }
+                                    ForEach(ds) { s in
+                                        DeadlineBadge(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+                                    }
+                                    ForEach(es) { s in
+                                        EditCard(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
                                     }
                                     if showFree {
                                         let w = store.freeWindows(on: d)

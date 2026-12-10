@@ -16,6 +16,13 @@ struct ShootEditor: View {
     @State private var gear: [String] = []
     @State private var newGear = ""
     @State private var note = ""
+    @State private var hasDeadline = false
+    @State private var deadline = DateUtil.add(7, to: DateUtil.today())
+    @State private var hasEdit = false
+    @State private var editDay = DateUtil.add(1, to: DateUtil.today())
+    @State private var editTimed = true
+    @State private var editStart = Date()
+    @State private var editHours = 3.0
     @State private var saving = false
     @State private var confirmDelete = false
 
@@ -79,6 +86,48 @@ struct ShootEditor: View {
                         Button("Добавить", action: addGear).disabled(newGear.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
+                Section("Сдача и монтаж") {
+                    Toggle(isOn: $hasDeadline.animation()) { Label("Дедлайн", systemImage: "flag.checkered") }
+                    if hasDeadline {
+                        DatePicker("Сдать до", selection: $deadline, in: day..., displayedComponents: .date)
+                        HStack {
+                            ForEach([3, 7, 14, 30], id: \.self) { n in
+                                Button("+\(n) дн") { deadline = DateUtil.add(n, to: day) }
+                                    .buttonStyle(.glass).font(.caption)
+                            }
+                        }
+                    }
+                    Toggle(isOn: $hasEdit.animation()) { Label("Время на монтаж", systemImage: "scissors") }
+                    if hasEdit {
+                        DatePicker("День монтажа", selection: $editDay, displayedComponents: .date)
+                        Toggle("Точное время", isOn: $editTimed)
+                        if editTimed {
+                            DatePicker("Начало", selection: $editStart, displayedComponents: .hourAndMinute)
+                            Stepper("Часов: \(editHours.formatted(.number.precision(.fractionLength(0...1))))",
+                                    value: $editHours, in: 0.5...12, step: 0.5)
+                        }
+                        if hasDeadline && DateUtil.cal.startOfDay(for: editDay) > DateUtil.cal.startOfDay(for: deadline) {
+                            Label("Монтаж позже дедлайна", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.yellow).font(.callout)
+                        }
+                        let w = store.freeWindows(on: editDay)
+                        if editTimed && !w.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack {
+                                    ForEach(w, id: \.0) { win in
+                                        Button("\(DateUtil.hhmm(win.0))–\(DateUtil.hhmm(win.1))") {
+                                            editStart = clock(win.0, on: editDay)
+                                            editHours = min(Double(win.1 - win.0) / 60, 12).rounded(.down)
+                                            if editHours < 0.5 { editHours = 0.5 }
+                                        }
+                                        .buttonStyle(.glass).font(.caption)
+                                    }
+                                }
+                            }
+                            Text("Свободные окна этого дня — нажми, чтобы подставить").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section("Комментарий") {
                     TextField("референсы, оплата, дресс-код…", text: $note, axis: .vertical)
                         .lineLimit(3...8)
@@ -131,6 +180,12 @@ struct ShootEditor: View {
         return DateUtil.cal.date(from: c) ?? day
     }
 
+    private func clock(_ m: Int, on d: Date) -> Date {
+        var c = DateUtil.cal.dateComponents([.year, .month, .day], from: d)
+        c.hour = m / 60; c.minute = m % 60
+        return DateUtil.cal.date(from: c) ?? d
+    }
+
     private func minutes(_ d: Date) -> Int {
         let c = DateUtil.cal.dateComponents([.hour, .minute], from: d)
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
@@ -148,6 +203,20 @@ struct ShootEditor: View {
         if let s = target.shoot {
             title = s.title; day = s.day; kind = s.kind; place = s.place
             client = s.client; gear = s.gear; note = s.note
+            if let d = s.deadline { hasDeadline = true; deadline = DateUtil.day(d) }
+            if let e = s.editDate {
+                hasEdit = true; editDay = DateUtil.day(e)
+                if let a = s.editStartMin {
+                    editTimed = true
+                    editStart = clock(a, on: editDay)
+                    editHours = Double((s.editEndMin ?? a + 180) - a) / 60
+                } else {
+                    editTimed = false
+                    editStart = clock(11 * 60, on: editDay)
+                }
+            } else {
+                editDay = DateUtil.add(1, to: s.day); editStart = clock(11 * 60, on: editDay)
+            }
             if let a = s.startMin {
                 hasTime = true
                 start = time(a)
@@ -158,6 +227,8 @@ struct ShootEditor: View {
             }
         } else {
             day = target.date
+            deadline = DateUtil.add(7, to: target.date)
+            editDay = DateUtil.add(1, to: target.date); editStart = clock(11 * 60, on: editDay)
             let a = target.start ?? 14 * 60
             start = time(a)
             end = time(a + 120)
@@ -169,12 +240,21 @@ struct ShootEditor: View {
         var a = minutes(start), b = minutes(end)
         if b <= a { b = min(a + 120, 23 * 60 + 59) }
         if !hasTime { a = -1 }
-        let draft = ShootDraft(
+        var draft = ShootDraft(
             date: DateUtil.key(day),
             start: hasTime ? DateUtil.hhmm(a) : nil,
             end: hasTime ? DateUtil.hhmm(b) : nil,
             title: title.trimmingCharacters(in: .whitespaces),
             kind: kind, place: place, client: client, gear: gear, note: note)
+        if hasDeadline { draft.deadline = DateUtil.key(deadline) }
+        if hasEdit {
+            draft.editDate = DateUtil.key(editDay)
+            if editTimed {
+                let ea = minutes(editStart)
+                draft.editStart = DateUtil.hhmm(ea)
+                draft.editEnd = DateUtil.hhmm(min(ea + Int(editHours * 60), 23 * 60 + 59))
+            }
+        }
         Task {
             let ok = await store.save(draft, id: target.shoot?.id)
             saving = false

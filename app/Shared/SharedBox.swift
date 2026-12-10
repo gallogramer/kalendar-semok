@@ -1,15 +1,41 @@
 import Foundation
 
-/// Общая папка приложения и виджетов. Программа установки переименовывает группу
-/// и пишет настоящее имя в описание приложения (ALTAppGroups) — берём его оттуда.
+/// Общая папка приложения и виджетов. Программы установки (СайдСтор, Сайдлоудли) переименовывают
+/// группу под учётную запись. Настоящее имя берём из подписи — embedded.mobileprovision у самого
+/// приложения и у виджета, — потом из ALTAppGroups, и выбираем первое, к которому система даёт папку.
 enum SharedBox {
-    static var groupID: String {
-        let own = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]
-        // у виджета смотрим ещё описание самого приложения: Съёмки.app/PlugIns/Виджет.appex
-        let appURL = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-        let app = Bundle(url: appURL)?.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]
-        return own?.first ?? app?.first ?? "group.ru.slava.semki"
+    static let fallback = "group.ru.slava.semki"
+
+    static let groupID: String = {
+        let me = Bundle.main.bundleURL
+        // у виджета: Съёмки.app/PlugIns/Виджет.appex → Съёмки.app
+        let parent = me.pathExtension == "appex" ? me.deletingLastPathComponent().deletingLastPathComponent() : nil
+        var cands: [String] = []
+        for u in [me, parent].compactMap({ $0 }) {
+            cands += profileGroups(u)
+            cands += (Bundle(url: u)?.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]) ?? []
+        }
+        cands.append(fallback)
+        let fm = FileManager.default
+        return cands.first { fm.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil } ?? cands[0]
+    }()
+
+    /// Группы из профиля подписи внутри пакета.
+    static func profileGroups(_ bundle: URL) -> [String] {
+        guard let raw = try? Data(contentsOf: bundle.appendingPathComponent("embedded.mobileprovision")),
+              let a = raw.range(of: Data("<?xml".utf8)),
+              let b = raw.range(of: Data("</plist>".utf8), in: a.lowerBound..<raw.endIndex),
+              let pl = try? PropertyListSerialization.propertyList(from: raw[a.lowerBound..<b.upperBound], format: nil)
+                as? [String: Any],
+              let ent = pl["Entitlements"] as? [String: Any] else { return [] }
+        return (ent["com.apple.security.application-groups"] as? [String]) ?? []
     }
+
+    /// Для экрана настроек: видит ли приложение общую папку.
+    static var status: String {
+        dir == nil ? "нет общей папки (\(groupID))" : "на связи · \(groupID)"
+    }
+
     static var dir: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) }
     static var defaults: UserDefaults? { UserDefaults(suiteName: groupID) }
     private static var file: URL? { dir?.appendingPathComponent("calendar.json") }

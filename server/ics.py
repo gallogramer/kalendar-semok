@@ -54,10 +54,32 @@ def build(with_pairs: bool = True) -> str:
             desc.append("Взять: " + ", ".join(s["gear"]))
         if s.get("note"):
             desc.append(s["note"])
+        if s.get("deadline"):
+            desc.append("Сдать до " + sch.human_date(date.fromisoformat(s["deadline"])))
         if desc:
             L.append("DESCRIPTION:" + _esc("\n".join(desc)))
         L += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT2H", "DESCRIPTION:" + _esc(s["title"]), "END:VALARM",
               "END:VEVENT"]
+    for s in db.all_shoots():
+        if s.get("edit_date"):
+            L += ["BEGIN:VEVENT", f"UID:edit-{s['id']}@semki", f"DTSTAMP:{stamp}"]
+            if s.get("edit_start"):
+                a, b = sch.edit_span(s)
+                L.append(f"DTSTART;TZID=Europe/Moscow:{_dt(s['edit_date'], s['edit_start'])}")
+                L.append(f"DTEND;TZID=Europe/Moscow:{_dt(s['edit_date'], sch.from_min(min(b, 23 * 60 + 59)))}")
+            else:
+                d = date.fromisoformat(s["edit_date"])
+                L.append(f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}")
+                L.append(f"DTEND;VALUE=DATE:{(d + timedelta(days=1)).strftime('%Y%m%d')}")
+            L += ["SUMMARY:" + _esc("✂️ Монтаж · " + s["title"]), "END:VEVENT"]
+        if s.get("deadline"):
+            d = date.fromisoformat(s["deadline"])
+            L += ["BEGIN:VEVENT", f"UID:deadline-{s['id']}@semki", f"DTSTAMP:{stamp}",
+                  f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}",
+                  f"DTEND;VALUE=DATE:{(d + timedelta(days=1)).strftime('%Y%m%d')}",
+                  "SUMMARY:" + _esc("🔴 Сдать · " + s["title"]), "TRANSP:TRANSPARENT",
+                  "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT15H",
+                  "DESCRIPTION:" + _esc("Завтра сдавать: " + s["title"]), "END:VALARM", "END:VEVENT"]
     if with_pairs:
         t = sch.today()
         for d in sch.date_range(t - timedelta(days=14), t + timedelta(days=120)):

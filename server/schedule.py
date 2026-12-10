@@ -55,6 +55,13 @@ def shoot_span(s: dict) -> tuple[int, int] | None:
     return a, b
 
 
+def edit_span(s: dict) -> tuple[int, int] | None:
+    a = to_min(s.get("edit_start"))
+    if a is None:
+        return None
+    return a, to_min(s.get("edit_end")) or a + 180
+
+
 def conflicts(s: dict) -> list[dict]:
     """Какие пары задевает съёмка."""
     span = shoot_span(s)
@@ -70,6 +77,10 @@ def free_windows(d: date, day_start="08:00", day_end="23:00", min_len=40) -> lis
     busy = [(to_min(p["start"]), to_min(p["end"])) for p in pairs_for(d)]
     for s in db.list_shoots(d.isoformat(), d.isoformat()):
         sp = shoot_span(s)
+        if sp:
+            busy.append(sp)
+    for s in db.edits_on(d.isoformat()):
+        sp = edit_span(s)
         if sp:
             busy.append(sp)
     busy.sort()

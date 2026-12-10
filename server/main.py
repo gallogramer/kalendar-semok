@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from datetime import date, timedelta
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
 import bot
@@ -66,6 +66,10 @@ class ShootIn(BaseModel):
     gear: list[str] = []
     note: str = ""
     color: str = ""
+    deadline: str | None = None
+    edit_date: str | None = None
+    edit_start: str | None = None
+    edit_end: str | None = None
 
 
 class ShootPatch(BaseModel):
@@ -79,6 +83,10 @@ class ShootPatch(BaseModel):
     gear: list[str] | None = None
     note: str | None = None
     color: str | None = None
+    deadline: str | None = None
+    edit_date: str | None = None
+    edit_start: str | None = None
+    edit_end: str | None = None
 
 
 class Schedule(BaseModel):
@@ -98,7 +106,7 @@ def calendar(start: str = Query(alias="from"), end: str = Query(alias="to")):
     if (b - a).days > 400:
         raise HTTPException(400, "слишком длинный период")
     days = {d.isoformat(): sch.pairs_for(d) for d in sch.date_range(a, b)}
-    return {"shoots": db.list_shoots(start, end), "pairs": days,
+    return {"shoots": db.list_touching(start, end), "pairs": days,
             "bells": db.get("bells"), "week": db.get("week")}
 
 
@@ -133,6 +141,23 @@ def put_schedule(s: Schedule):
     db.put("bells", s.bells)
     db.put("week", {str(k): sorted(set(v)) for k, v in s.week.items()})
     return {"bells": db.get("bells"), "week": db.get("week")}
+
+
+@app.get("/connect/{token}")
+def connect_page(token: str):
+    """Телеграм не открывает ссылки semki:// — даём обычную, она перекидывает в приложение."""
+    if not secrets.compare_digest(token, db.get("api_token", "")):
+        raise HTTPException(404)
+    from urllib.parse import quote
+    base = os.environ.get("PUBLIC_URL", "").rstrip("/")
+    link = f"semki://connect?server={quote(base, safe='')}&key={quote(token, safe='')}"
+    html = f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Съёмки</title><style>body{{font:17px -apple-system,sans-serif;background:#111;color:#eee;display:flex;
+flex-direction:column;align-items:center;justify-content:center;height:90vh;gap:18px;text-align:center}}
+a{{background:#3ddc97;color:#000;padding:16px 28px;border-radius:30px;text-decoration:none;font-weight:600}}</style>
+<p>Подключаю приложение «Съёмки»…</p><a href="{link}">Открыть «Съёмки»</a>
+<script>location.href={link!r};</script>"""
+    return HTMLResponse(html)
 
 
 @app.get("/cal/{token}.ics")

@@ -72,6 +72,19 @@ def card(s: dict, with_id=True) -> str:
         lines.append("🎒 " + ", ".join(s["gear"]))
     if s.get("note"):
         lines.append(f"📝 {s['note']}")
+    if s.get("edit_date"):
+        ed = sch.human_date(date.fromisoformat(s["edit_date"]))
+        if s.get("edit_start"):
+            a, b = sch.edit_span(s)
+            ed += f", {s['edit_start']}–{sch.from_min(min(b, 23 * 60 + 59))}"
+        lines.append(f"✂️ Монтаж: {ed}")
+    if s.get("deadline"):
+        dl = date.fromisoformat(s["deadline"])
+        left = (dl - sch.today()).days
+        tail = "сегодня" if left == 0 else ("просрочен" if left < 0 else f"через {left} дн.")
+        lines.append(f"🔴 Сдать до {sch.human_date(dl)} ({tail})")
+        if s.get("edit_date") and s["edit_date"] > s["deadline"]:
+            lines.append("⚠️ Монтаж позже дедлайна")
     if s.get("date"):
         cf = sch.conflicts(s)
         if cf:
@@ -89,6 +102,12 @@ def day_text(d: date) -> str:
         span = f"{t}–{s['end']}" if t and s.get("end") else (t or "весь день")
         extra = f" · {s['place']}" if s.get("place") else ""
         items.append((sch.to_min(t) if t else -1, f"📷 {span} · <b>{s['title']}</b>{extra}"))
+    for s in db.edits_on(d.isoformat()):
+        sp = sch.edit_span(s)
+        span = f"{s['edit_start']}–{sch.from_min(min(sp[1], 23 * 60 + 59))}" if sp else "весь день"
+        items.append((sp[0] if sp else -1, f"✂️ {span} · монтаж <b>{s['title']}</b>"))
+    for s in db.deadlines_on(d.isoformat()):
+        items.append((-2, f"🔴 сдать <b>{s['title']}</b>"))
     items.sort()
     out += [x for _, x in items] or ["  свободно"]
     return "\n".join(out)
@@ -222,8 +241,11 @@ async def cmd_link(m: Message):
         "<b>Календарь айфона</b>: Настройки → Приложения → Календарь → Учётные записи → "
         "Новая учётная запись → Другое → Подписной календарь, вставь:\n"
         f"<code>{ics.replace('https://', '')}</code>\n\n"
-        f"<b>Для приложения</b> — сервер <code>{PUBLIC_URL}</code>, ключ <code>{tok}</code>",
-        parse_mode="HTML")
+        f"<b>Для приложения</b> — нажми кнопку ниже на айфоне, где стоит «Съёмки». "
+        f"Или вручную: сервер <code>{PUBLIC_URL}</code>, ключ <code>{tok}</code>",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            B(text="📲 Подключить приложение", url=f"{PUBLIC_URL}/connect/{tok}")]]))
 
 
 # ---------- мастер съёмки на кнопках ----------
@@ -331,6 +353,89 @@ def kb_note(st):
     return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
 
 
+def _day_btn(d: date, act: str, label: str | None = None):
+    return B(text=label or f"{WD[d.weekday()]} {d.day}", callback_data=f"w:{act}:{d.isoformat()}")
+
+
+def kb_month(st, month: str, act: str, nav_act: str):
+    y, mo = map(int, month.split("-"))
+    first = date(y, mo, 1)
+    nxt = date(y + (mo == 12), mo % 12 + 1, 1)
+    prev = (first - timedelta(days=1)).replace(day=1)
+    rows = [[B(text="‹", callback_data=f"w:{nav_act}:{prev:%Y-%m}"),
+             B(text=f"{MONTHS[mo - 1]} {y}", callback_data="w:x"),
+             B(text="›", callback_data=f"w:{nav_act}:{nxt:%Y-%m}")],
+            [B(text=w, callback_data="w:x") for w in WD]]
+    cells = [B(text=" ", callback_data="w:x")] * first.weekday()
+    d = first
+    while d < nxt:
+        cells.append(_day_btn(d, act, f"{'•' if d == sch.today() else ''}{d.day}"))
+        d += timedelta(days=1)
+    cells += [B(text=" ", callback_data="w:x")] * (-len(cells) % 7)
+    return rows + _rows(cells, 7)
+
+
+def _base_day(st) -> date:
+    d = st["d"].get("date")
+    return max(date.fromisoformat(d), sch.today()) if d else sch.today()
+
+
+def kb_deadline(st, month=None):
+    if month:
+        rows = kb_month(st, month, "dl", "dlm")
+    else:
+        base = _base_day(st)
+        quick = [_day_btn(base + timedelta(days=n), "dl", f"+{n} дн · {(base + timedelta(days=n)).day}")
+                 for n in (1, 2, 3, 5, 7, 10, 14, 21, 30)]
+        rows = _rows(quick, 3) + [[B(text="📅 Другая дата", callback_data=f"w:dlm:{base:%Y-%m}")]]
+    rows.append([B(text="Без дедлайна", callback_data="w:dl:-"), B(text="‹ Назад", callback_data="w:s:final")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_edit_day(st, month=None):
+    if month:
+        rows = kb_month(st, month, "ed", "edm")
+    else:
+        base = _base_day(st)
+        stop = date.fromisoformat(st["d"]["deadline"]) if st["d"].get("deadline") else base + timedelta(days=14)
+        days = []
+        d = base
+        while d <= max(stop, base) and len(days) < 16:
+            days.append(_day_btn(d, "ed", ("Сегодня" if d == sch.today() else None)))
+            d += timedelta(days=1)
+        rows = _rows(days, 4) + [[B(text="📅 Другая дата", callback_data=f"w:edm:{base:%Y-%m}")]]
+    rows.append([B(text="Без монтажа", callback_data="w:ed:-"), B(text="‹ Назад", callback_data="w:s:final")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_edit_time(st):
+    d = date.fromisoformat(st["d"]["edit_date"])
+    busy = [(sch.to_min(p["start"]), sch.to_min(p["end"])) for p in sch.pairs_for(d)]
+    for s in db.list_shoots(d.isoformat(), d.isoformat()):
+        if s.get("id") != st.get("edit_id") and sch.shoot_span(s):
+            busy.append(sch.shoot_span(s))
+    mm = 30 if st.get("half") else 0
+    hours = []
+    for h in range(8, 24):
+        m = h * 60 + mm
+        mark = "🎓" if any(x <= m < y for x, y in busy) else ""
+        hours.append(B(text=f"{mark}{h}:{mm:02d}", callback_data=f"w:et:{sch.from_min(m)}"))
+    rows = _rows(hours, 5)
+    rows.append([B(text="Ровно :00" if mm else "·  :00  ·", callback_data="w:ehalf:0"),
+                 B(text="·  :30  ·" if mm else "Пол-часа :30", callback_data="w:ehalf:1")])
+    rows.append([B(text="Весь день, без времени", callback_data="w:et:-"), B(text="‹ Назад", callback_data="w:s:final")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+EDURS = [(60, "1 ч"), (120, "2 ч"), (180, "3 ч"), (240, "4 ч"), (300, "5 ч"), (360, "6 ч"), (480, "8 ч"),
+         (600, "10 ч")]
+
+
+def kb_edit_dur(st):
+    btns = [B(text=t, callback_data=f"w:eu:{m}") for m, t in EDURS]
+    return InlineKeyboardMarkup(inline_keyboard=_rows(btns, 4) + [[B(text="‹ Назад", callback_data="w:s:final")]])
+
+
 def kb_final(st):
     rows = [
         [B(text="🗓 Дата", callback_data="w:s:date"), B(text="⏰ Время", callback_data="w:s:time"),
@@ -339,6 +444,7 @@ def kb_final(st):
          B(text="📝 Комментарий", callback_data="w:f:note")],
         [B(text="📍 Место", callback_data="w:f:place"), B(text="👤 Клиент", callback_data="w:f:client"),
          B(text="🏷 Название", callback_data="w:f:title")],
+        [B(text="🔴 Дедлайн", callback_data="w:s:deadline"), B(text="✂️ Монтаж", callback_data="w:s:eday")],
         [B(text="✅ Сохранить", callback_data="w:save"), B(text="✖️ Отмена", callback_data="w:drop")],
     ]
     if st.get("edit_id"):
@@ -354,6 +460,10 @@ PROMPTS = {
     "gear": "Что взять? Нажимай всё нужное, потом «Готово».",
     "note": "Напиши короткий комментарий одним сообщением — или пропусти.",
     "final": "Проверь и сохрани. Любое поле можно поменять кнопкой.",
+    "deadline": "Когда сдать готовый материал?",
+    "eday": "В какой день монтаж?",
+    "etime": "Во сколько садишься монтировать? 🎓 — на паре или на съёмке.",
+    "edur": "Сколько часов на монтаж?",
 }
 FIELD_ASK = {
     "note": "Напиши комментарий одним сообщением.",
@@ -369,7 +479,9 @@ def view(st, month=None):
     step = st["step"]
     kb = {"date": lambda: kb_date(st, month), "time": lambda: kb_time(st), "dur": lambda: kb_dur(st),
           "kind": lambda: kb_kind(st), "gear": lambda: kb_gear(st), "note": lambda: kb_note(st),
-          "final": lambda: kb_final(st)}[step]()
+          "final": lambda: kb_final(st), "deadline": lambda: kb_deadline(st, month),
+          "eday": lambda: kb_edit_day(st, month), "etime": lambda: kb_edit_time(st),
+          "edur": lambda: kb_edit_dur(st)}[step]()
     d = dict(st["d"])
     if step == "time" and d.get("date"):
         pairs = sch.pairs_for(date.fromisoformat(d["date"]))
@@ -378,7 +490,7 @@ def view(st, month=None):
                  else "\n🎓 Пар не отмечено") + f"\n<i>Отметь пары этого дня кнопками сверху — запомню на все {wd}. 🎓 у часа = на паре.</i>"
     else:
         extra = ""
-    head = card(d, False) if any(d.get(k) for k in ("date", "kind", "note", "gear")) else "📷 <b>Новая съёмка</b>"
+    head = card(d, False) if any(d.get(k) for k in ("date", "kind", "note", "gear", "deadline")) else "📷 <b>Новая съёмка</b>"
     return f"{head}\n\n<b>{PROMPTS[step]}</b>{extra}", kb
 
 
@@ -507,6 +619,30 @@ async def cb_wizard(c: CallbackQuery):
         if st["step"] == "note" and d.get("note"):  # комментарий уже есть из присланного текста
             st["step"] = "final"
             st["chain"] = False
+    elif act in ("dlm", "edm"):
+        month = arg
+    elif act == "dl":
+        d["deadline"] = None if arg == "-" else arg
+        st["step"] = "final"
+    elif act == "ed":
+        if arg == "-":
+            d["edit_date"] = d["edit_start"] = d["edit_end"] = None
+            st["step"] = "final"
+        else:
+            d["edit_date"] = arg
+            st["step"] = "etime"
+    elif act == "ehalf":
+        st["half"] = arg == "1"
+    elif act == "et":
+        if arg == "-":
+            d["edit_start"] = d["edit_end"] = None
+            st["step"] = "final"
+        else:
+            d["edit_start"] = arg
+            st["step"] = "edur"
+    elif act == "eu":
+        d["edit_end"] = sch.from_min(min(sch.to_min(d["edit_start"]) + int(arg), 23 * 60 + 59))
+        st["step"] = "final"
     elif act == "f":
         st["await"] = arg
         await c.message.answer(FIELD_ASK[arg])
@@ -616,7 +752,8 @@ async def reminders(bot: Bot):
                 key = ("eve", n.date())
                 if n.hour == 21 and key not in sent_digest:
                     tm = n.date() + timedelta(days=1)
-                    if db.list_shoots(tm.isoformat(), tm.isoformat()):
+                    if db.list_shoots(tm.isoformat(), tm.isoformat()) or db.edits_on(tm.isoformat()) \
+                            or db.deadlines_on(tm.isoformat()):
                         await bot.send_message(owner, "🌙 Завтра\n\n" + day_text(tm), parse_mode="HTML")
                     sent_digest.add(key)
         except Exception as e:  # сторож не должен падать

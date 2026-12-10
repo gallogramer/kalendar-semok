@@ -37,9 +37,11 @@ final class Store: ObservableObject {
             Shoot(id: 2, date: k(0), start: "13:10", end: "13:40", title: "Бэкстейдж · Студия", kind: "Бэкстейдж",
                   place: "Студия Лофт", client: "", gear: ["35 мм"], note: "", color: nil),
             Shoot(id: 3, date: k(1), start: "17:00", end: "21:00", title: "Клип · Хаски", kind: "Клип",
-                  place: "Хлебозавод", client: "Хаски", gear: ["Стаб", "24–70", "Свет", "Петлички"], note: "Взять дым-машину", color: nil),
+                  place: "Хлебозавод", client: "Хаски", gear: ["Стаб", "24–70", "Свет", "Петлички"], note: "Взять дым-машину", color: nil,
+                  deadline: k(6), editDate: k(2), editStart: "15:00", editEnd: "19:00"),
             Shoot(id: 4, date: k(2), start: "12:00", end: "14:00", title: "Интервью · Марат", kind: "Интервью",
-                  place: "Офис ВМ", client: "Марат", gear: ["Вторая камера", "Петлички", "Рекордер"], note: "", color: nil),
+                  place: "Офис ВМ", client: "Марат", gear: ["Вторая камера", "Петлички", "Рекордер"], note: "", color: nil,
+                  deadline: k(2)),
             Shoot(id: 5, date: k(5), start: "11:00", end: "18:00", title: "Свадьба · Лиза и Дима", kind: "Свадьба",
                   place: "Усадьба Архангельское", client: "Лиза и Дима", gear: ["24–70", "70–200", "Дрон"], note: "", color: nil),
             Shoot(id: 6, date: k(8), start: "15:20", end: "16:50", title: "Предметка", kind: "Предметка",
@@ -149,6 +151,18 @@ final class Store: ObservableObject {
         return shoots.filter { $0.date == k }.sorted { ($0.startMin ?? -1) < ($1.startMin ?? -1) }
     }
 
+    /// Монтаж в этот день.
+    func edits(on d: Date) -> [Shoot] {
+        let k = DateUtil.key(d)
+        return shoots.filter { $0.editDate == k }.sorted { ($0.editStartMin ?? -1) < ($1.editStartMin ?? -1) }
+    }
+
+    /// Что сдавать в этот день.
+    func deadlines(on d: Date) -> [Shoot] {
+        let k = DateUtil.key(d)
+        return shoots.filter { $0.deadline == k }
+    }
+
     func pairs(on d: Date) -> [Pair] {
         if let p = pairs[DateUtil.key(d)] { return p }
         // вне загруженного периода считаем по недельному расписанию
@@ -175,6 +189,7 @@ final class Store: ObservableObject {
     func freeWindows(on d: Date) -> [(Int, Int)] {
         var busy = pairs(on: d).map { ($0.startMin, $0.endMin) }
         busy += shoots(on: d).compactMap { s in s.startMin.map { ($0, s.endMin ?? $0 + 120) } }
+        busy += edits(on: d).compactMap { s in s.editStartMin.map { ($0, s.editEndMin ?? $0 + 180) } }
         busy.sort { $0.0 < $1.0 }
         var cur = 9 * 60
         if DateUtil.isToday(d) { cur = max(cur, DateUtil.nowMinutes()) }

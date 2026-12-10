@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS shoots (
     note TEXT DEFAULT '',
     source TEXT DEFAULT '',        -- исходное сообщение
     color TEXT DEFAULT '',
+    deadline TEXT,                 -- 2026-12-20: когда сдать материал
+    edit_date TEXT,                -- день монтажа
+    edit_start TEXT,               -- 11:00
+    edit_end TEXT,                 -- 15:00
     reminded INTEGER DEFAULT 0,
     created TEXT DEFAULT (datetime('now')),
     updated TEXT DEFAULT (datetime('now'))
@@ -41,7 +45,11 @@ CREATE INDEX IF NOT EXISTS shoots_date ON shoots(date);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
-FIELDS = ["date", "start", "end", "title", "kind", "place", "client", "gear", "note", "source", "color"]
+FIELDS = ["date", "start", "end", "title", "kind", "place", "client", "gear", "note", "source", "color",
+          "deadline", "edit_date", "edit_start", "edit_end"]
+NULLABLE = ("start", "end", "deadline", "edit_date", "edit_start", "edit_end")
+# поля, добавленные после первого запуска: старой базе докидываем столбцы
+LATE_COLUMNS = ["deadline", "edit_date", "edit_start", "edit_end"]
 
 
 @contextmanager
@@ -58,6 +66,10 @@ def conn():
 def init():
     with conn() as c:
         c.executescript(SCHEMA)
+        have = {r["name"] for r in c.execute("PRAGMA table_info(shoots)")}
+        for col in LATE_COLUMNS:
+            if col not in have:
+                c.execute(f"ALTER TABLE shoots ADD COLUMN {col} TEXT")
     if get("api_token") is None:
         put("api_token", secrets.token_urlsafe(24))
     if get("bells") is None:
@@ -97,7 +109,9 @@ def _clean(data):
             if k == "gear":
                 v = json.dumps(v if isinstance(v, list) else [x.strip() for x in str(v or "").split(",") if x.strip()],
                                ensure_ascii=False)
-            elif v is None and k not in ("start", "end"):
+            elif v == "" and k in NULLABLE:
+                v = None
+            elif v is None and k not in NULLABLE:
                 v = ""
             out[k] = v
     return out
@@ -139,6 +153,30 @@ def list_shoots(date_from: str, date_to: str) -> list[dict]:
             "SELECT * FROM shoots WHERE date BETWEEN ? AND ? ORDER BY date, COALESCE(start,'00:00')",
             (date_from, date_to),
         ).fetchall()
+    return [_row(r) for r in rows]
+
+
+def list_touching(date_from: str, date_to: str) -> list[dict]:
+    """Съёмки, у которых в периоде есть сама съёмка, монтаж или дедлайн."""
+    with conn() as c:
+        rows = c.execute(
+            "SELECT * FROM shoots WHERE date BETWEEN ?1 AND ?2 OR deadline BETWEEN ?1 AND ?2 "
+            "OR edit_date BETWEEN ?1 AND ?2 ORDER BY date, COALESCE(start,'00:00')",
+            (date_from, date_to),
+        ).fetchall()
+    return [_row(r) for r in rows]
+
+
+def edits_on(day: str) -> list[dict]:
+    with conn() as c:
+        rows = c.execute("SELECT * FROM shoots WHERE edit_date=? ORDER BY COALESCE(edit_start,'00:00')",
+                         (day,)).fetchall()
+    return [_row(r) for r in rows]
+
+
+def deadlines_on(day: str) -> list[dict]:
+    with conn() as c:
+        rows = c.execute("SELECT * FROM shoots WHERE deadline=?", (day,)).fetchall()
     return [_row(r) for r in rows]
 
 

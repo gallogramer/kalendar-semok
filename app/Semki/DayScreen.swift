@@ -76,8 +76,18 @@ struct DayScreen: View {
         let allDay = shoots.filter { $0.startMin == nil }
         let timed = shoots.filter { $0.startMin != nil }
         let free = store.freeWindows(on: d)
+        let edits = store.edits(on: d)
+        let due = store.deadlines(on: d)
 
         return VStack(alignment: .leading, spacing: 10) {
+            ForEach(due) { s in
+                DeadlineBadge(shoot: s)
+                    .onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+            }
+            ForEach(edits.filter { $0.editStartMin == nil }) { s in
+                EditCard(shoot: s)
+                    .onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+            }
             if !allDay.isEmpty {
                 GlassEffectContainer(spacing: 8) {
                     VStack(spacing: 8) {
@@ -146,6 +156,15 @@ struct DayScreen: View {
                         .offset(y: y(a) + 2)
                         .onTapGesture { edit = EditTarget(shoot: s, date: d) }
                 }
+                // монтаж
+                ForEach(edits.filter { $0.editStartMin != nil }) { s in
+                    let a = s.editStartMin ?? 0, b = s.editEndMin ?? a + 180
+                    EditCard(shoot: s)
+                        .frame(height: max(y(b) - y(a) - 4, 40), alignment: .top)
+                        .padding(.leading, 48)
+                        .offset(y: y(a) + 2)
+                        .onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+                }
                 // линия «сейчас»
                 if DateUtil.isToday(d) {
                     let now = DateUtil.nowMinutes()
@@ -162,6 +181,49 @@ struct DayScreen: View {
             .frame(height: CGFloat(endHour - startHour) * hourH)
         }
         .padding(.top, 8)
+    }
+}
+
+/// Блок монтажа на шкале дня.
+struct EditCard: View {
+    let shoot: Shoot
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "scissors").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.amber)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Монтаж · " + shoot.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(span).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                if let n = shoot.daysLeft, let d = shoot.deadline {
+                    Text("сдать " + DateUtil.fmt("d MMMM", DateUtil.day(d)) + (n == 0 ? " · сегодня" : ""))
+                        .font(.caption2.weight(.medium)).foregroundStyle(Theme.due)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .glassEffect(.regular.tint(Theme.amber.opacity(0.22)), in: .rect(cornerRadius: 14))
+    }
+
+    private var span: String {
+        guard let a = shoot.editStartMin else { return "весь день" }
+        return "\(DateUtil.hhmm(a))–\(DateUtil.hhmm(min(shoot.editEndMin ?? a + 180, 23 * 60 + 59)))"
+    }
+}
+
+/// Плашка «сдать сегодня» вверху дня.
+struct DeadlineBadge: View {
+    let shoot: Shoot
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "flag.checkered").foregroundStyle(Theme.due)
+            Text("Сдать · " + shoot.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .glassEffect(.regular.tint(Theme.due.opacity(0.25)), in: .capsule)
     }
 }
 
@@ -186,6 +248,11 @@ struct ShootCard: View {
                 HStack(spacing: 6) {
                     if !shoot.kind.isEmpty { Text(shoot.kind).font(.caption.weight(.medium)).foregroundStyle(c) }
                     if !shoot.place.isEmpty { Label(shoot.place, systemImage: "mappin").font(.caption).lineLimit(1) }
+                    if let n = shoot.daysLeft {
+                        Label(n < 0 ? "сдача просрочена" : (n == 0 ? "сдать сегодня" : "сдать через \(n) дн."),
+                              systemImage: "flag.checkered")
+                            .font(.caption.weight(.medium)).foregroundStyle(Theme.due).lineLimit(1)
+                    }
                 }
                 if !shoot.gear.isEmpty {
                     Label(shoot.gear.joined(separator: " · "), systemImage: "bag").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
@@ -220,7 +287,8 @@ struct WeekStrip: View {
                     ForEach(0..<7, id: \.self) { i in
                         let d = DateUtil.add(i, to: anchor)
                         let sel = DateUtil.isSameDay(d, selected)
-                        let hasShoot = !store.shoots(on: d).isEmpty
+                        let hasShoot = !store.shoots(on: d).isEmpty || !store.edits(on: d).isEmpty
+                        let hasDue = !store.deadlines(on: d).isEmpty
                         let hasPairs = !store.pairs(on: d).isEmpty
                         VStack(spacing: 3) {
                             Text(DateUtil.fmt("EEEEEE", d)).font(.caption2).foregroundStyle(.secondary)
@@ -230,6 +298,7 @@ struct WeekStrip: View {
                             HStack(spacing: 2) {
                                 Circle().fill(hasShoot ? Theme.accent : .clear).frame(width: 4, height: 4)
                                 Circle().fill(hasPairs ? Theme.pair : .clear).frame(width: 4, height: 4)
+                                if hasDue { Circle().fill(Theme.due).frame(width: 4, height: 4) }
                             }
                         }
                         .frame(maxWidth: .infinity)

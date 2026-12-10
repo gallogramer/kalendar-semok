@@ -59,7 +59,8 @@ struct SemkiApp: App {
 }
 
 final class Nav: ObservableObject {
-    @Published var selected: Date = DateUtil.today()
+    // для снимков экрана: -demoDay N открывает день через N дней
+    @Published var selected: Date = DateUtil.add(UserDefaults.standard.integer(forKey: "demoDay"), to: DateUtil.today())
     @Published var tab: Int = { let t = Prefs.int("startTab", 2); return [0, 1, 2, 3].contains(t) ? t : 2 }()
 }
 
@@ -105,6 +106,14 @@ struct RootView: View {
                 NotificationCenter.default.post(name: .openNewShoot, object: nil)
             case "day":
                 nav.selected = DateUtil.today(); nav.tab = 0
+            case "connect":  // ссылка из бота: semki://connect?server=…&key=…
+                let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                if let sv = q.first(where: { $0.name == "server" })?.value,
+                   let k = q.first(where: { $0.name == "key" })?.value, !sv.isEmpty, !k.isEmpty {
+                    store.server = sv; store.token = k
+                    showSetup = false
+                    Task { await store.refresh() }
+                }
             default:
                 nav.selected = DateUtil.today(); nav.tab = 2
             }
@@ -136,6 +145,7 @@ enum Theme {
     static let amber = Color(red: 0.78, green: 0.55, blue: 0.16)
     static var teal: Color { look.glow }
     static let pair = Color(white: 0.62)
+    static let due = Color(red: 0.95, green: 0.33, blue: 0.33)
 
     static let palette: [Color] = [
         Color(red: 0.62, green: 0.93, blue: 0.70),
