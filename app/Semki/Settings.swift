@@ -190,7 +190,7 @@ struct SettingsScreen: View {
                                  ? "Без своего фона: под виджетом обои, сверху стекло телефона, всё белое."
                                  : "С фоном в цвет приложения. Если на телефоне включены прозрачные значки, виджеты всё равно станут стеклянными.")
                                 .font(.caption).foregroundStyle(.secondary)
-                            Text("Связь с виджетами: " + SharedBox.status)
+                            Text("Связь с виджетами: " + SharedBox.status + " · " + SharedBox.diagnosis)
                                 .font(.caption2).foregroundStyle(.tertiary)
                         }
                         .onChange(of: widgetClear) { _, v in

@@ -79,6 +79,7 @@ private struct NoData: View {
         VStack(spacing: 6) {
             Image(systemName: "camera").font(.title2)
             Text("Открой «Съёмки» один раз").font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Text(SharedBox.diagnosis).font(.system(size: 9)).foregroundStyle(.tertiary)
         }
     }
 }

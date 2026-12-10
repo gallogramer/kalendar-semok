@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// Общая папка приложения и виджетов. Программы установки (СайдСтор, Сайдлоудли) переименовывают
 /// группу под учётную запись. Настоящее имя берём из подписи — embedded.mobileprovision у самого
@@ -37,8 +38,16 @@ enum SharedBox {
     }
 
     static var dir: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) }
-    static var defaults: UserDefaults? { UserDefaults(suiteName: groupID) }
-    private static var file: URL? { dir?.appendingPathComponent("calendar.json") }
+    /// Общие настройки: группа, если её выдали при подписи, иначе связка ключей.
+    /// Сайдлоудли с бесплатной учётной записью группу виджету не выдаёт вовсе — тогда выручает
+    /// связка ключей (у приложения и виджета одна подпись, а значит одна связка).
+    static var defaults: SharedPrefs? { SharedPrefs() }
+    private static var groupDefaults: UserDefaults? { dir == nil ? nil : UserDefaults(suiteName: groupID) }
+    /// Свой кэш у каждого: общий файл в группе, если она есть, иначе папка самого процесса.
+    private static var file: URL? {
+        (dir ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)?
+            .appendingPathComponent("calendar.json")
+    }
 
     static func store(calendar data: Data, server: String, token: String) {
         if let f = file { try? data.write(to: f, options: .atomic) }
@@ -49,6 +58,12 @@ enum SharedBox {
     static func read() -> CalendarResponse? {
         guard let f = file, let data = try? Data(contentsOf: f) else { return nil }
         return try? JSONDecoder().decode(CalendarResponse.self, from: data)
+    }
+
+    /// Чего не хватает виджету — показываем прямо на нём, чтобы сразу видеть причину.
+    static var diagnosis: String {
+        let key = (defaults?.string(forKey: "token") ?? "").isEmpty ? "ключа нет" : "ключ есть"
+        return (dir == nil ? "без общей папки" : "общая папка есть") + " · " + key
     }
 
     /// Виджет сам спрашивает сервер, чтобы съёмки из бота появлялись без открытия приложения.
@@ -65,9 +80,42 @@ enum SharedBox {
         guard let (data, resp) = try? await URLSession.shared.data(for: r),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let cal = try? JSONDecoder().decode(CalendarResponse.self, from: data) else { return read() }
-        // старый кэш приложения шире по датам — не затираем его узким ответом
+        if read() == nil || dir == nil, let f = file { try? data.write(to: f, options: .atomic) }
         return cal
     }
+}
+
+/// Мелкие общие настройки (адрес, ключ, цвет, вид виджетов): пишем и в группу, и в связку ключей,
+/// читаем откуда получится.
+struct SharedPrefs {
+    private let group = SharedBox.dir == nil ? nil : UserDefaults(suiteName: SharedBox.groupID)
+    private static let service = "ru.slava.semki.shared"
+
+    func set(_ v: Any?, forKey k: String) {
+        group?.set(v, forKey: k)
+        let str: String? = v.map { "\($0)" }
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: Self.service, kSecAttrAccount as String: k]
+        SecItemDelete(q as CFDictionary)
+        guard let str, let data = str.data(using: .utf8) else { return }
+        var add = q
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    func string(forKey k: String) -> String? {
+        if let s = group?.string(forKey: k) { return s }
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: Self.service, kSecAttrAccount as String: k,
+                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+
+    func integer(forKey k: String) -> Int { Int(string(forKey: k) ?? "") ?? 0 }
+    func bool(forKey k: String) -> Bool { ["true", "1"].contains(string(forKey: k) ?? "") }
 }
 
 /// Что показывает виджет: ближайшая съёмка и сегодняшний день.
