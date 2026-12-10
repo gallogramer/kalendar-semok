@@ -18,9 +18,35 @@ final class Store: ObservableObject {
     private var loadedFrom = DateUtil.add(-31, to: DateUtil.today())
     private var loadedTo = DateUtil.add(120, to: DateUtil.today())
 
-    var configured: Bool { !server.isEmpty && !token.isEmpty }
+    /// Пробный режим для снимков экрана: запуск с аргументом -demo YES. Сеть не трогается.
+    let demo = UserDefaults.standard.bool(forKey: "demo")
 
-    init() { loadCache() }
+    var configured: Bool { demo || (!server.isEmpty && !token.isEmpty) }
+
+    init() {
+        if demo { loadDemo() } else { loadCache() }
+    }
+
+    private func loadDemo() {
+        let t = DateUtil.today()
+        func k(_ n: Int) -> String { DateUtil.key(DateUtil.add(n, to: t)) }
+        shoots = [
+            Shoot(id: 1, date: k(0), start: "19:00", end: "21:00", title: "Портрет · Аня", kind: "Портрет",
+                  place: "Патриаршие пруды", client: "Аня", gear: ["85 мм", "Свет"], note: "Тёплый свет, пальто", color: nil),
+            Shoot(id: 2, date: k(0), start: "13:10", end: "13:40", title: "Бэкстейдж · Студия", kind: "Бэкстейдж",
+                  place: "Студия Лофт", client: "", gear: ["35 мм"], note: "", color: nil),
+            Shoot(id: 3, date: k(1), start: "17:00", end: "21:00", title: "Клип · Хаски", kind: "Клип",
+                  place: "Хлебозавод", client: "Хаски", gear: ["Стаб", "24–70", "Свет", "Петлички"], note: "Взять дым-машину", color: nil),
+            Shoot(id: 4, date: k(2), start: "12:00", end: "14:00", title: "Интервью · Марат", kind: "Интервью",
+                  place: "Офис ВМ", client: "Марат", gear: ["Вторая камера", "Петлички", "Рекордер"], note: "", color: nil),
+            Shoot(id: 5, date: k(5), start: "11:00", end: "18:00", title: "Свадьба · Лиза и Дима", kind: "Свадьба",
+                  place: "Усадьба Архангельское", client: "Лиза и Дима", gear: ["24–70", "70–200", "Дрон"], note: "", color: nil),
+            Shoot(id: 6, date: k(8), start: "15:20", end: "16:50", title: "Предметка", kind: "Предметка",
+                  place: "", client: "", gear: ["Фон", "Свет"], note: "", color: nil),
+        ]
+        week = ["1": [1, 2, 3], "2": [2, 3, 4], "3": [1, 2], "4": [3, 4, 5], "5": [1, 2, 4], "6": [], "7": []]
+        lastSync = Date()
+    }
 
     // MARK: — сеть
 
@@ -46,7 +72,7 @@ final class Store: ObservableObject {
     }
 
     func refresh(around date: Date? = nil) async {
-        guard configured else { return }
+        guard configured, !demo else { return }
         if let d = date {
             loadedFrom = min(loadedFrom, DateUtil.add(-45, to: d))
             loadedTo = max(loadedTo, DateUtil.add(60, to: d))
@@ -172,6 +198,7 @@ final class Store: ObservableObject {
     }
 
     private func scheduleReminders() async {
+        if demo { return }
         let c = UNUserNotificationCenter.current()
         c.removeAllPendingNotificationRequests()
         let now = Date()

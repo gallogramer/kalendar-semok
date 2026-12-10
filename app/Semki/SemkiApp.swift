@@ -23,7 +23,7 @@ struct SemkiApp: App {
 
 final class Nav: ObservableObject {
     @Published var selected: Date = DateUtil.today()
-    @Published var tab: Int = 2
+    @Published var tab: Int = UserDefaults.standard.string(forKey: "startTab").flatMap { Int($0) } ?? 2
 }
 
 struct RootView: View {
