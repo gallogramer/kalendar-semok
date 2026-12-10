@@ -62,7 +62,7 @@ def card(s: dict, with_id=True) -> str:
         if s.get("start"):
             when += f", {s['start']}" + (f"–{s['end']}" if s.get("end") else "")
         lines.append(f"🗓 {when}")
-    if s.get("kind"):
+    if s.get("kind") and s["kind"] != (s.get("title") or make_title(s)):
         lines.append(f"🎬 {s['kind']}")
     if s.get("place"):
         lines.append(f"📍 {s['place']}")
@@ -239,8 +239,8 @@ def kb_time(st):
     quick = []
     if pairs:
         quick.append(B(text=f"После пар ({pairs[-1]['end']})", callback_data=f"w:t:{pairs[-1]['end']}"))
-    for a, b in sch.free_windows(d)[:3]:
-        if pairs and a == pairs[-1]["end"]:
+    for a, b in (sch.free_windows(d)[:3] if pairs else []):
+        if a == pairs[-1]["end"]:
             continue
         quick.append(B(text=f"Окно {a}–{b}", callback_data=f"w:t:{a}"))
     rows += _rows(quick, 2)
@@ -363,7 +363,9 @@ def new_draft(note: str = "", source: str = "") -> dict:
 async def cmd_new(m: Message):
     if not owner_ok(m):
         return
+    old = pending.get(m.chat.id)
     st = pending[m.chat.id] = new_draft()
+    st["msg"] = old.get("msg") if old else None  # show() уберёт кнопки у старого
     await show(m.bot, m.chat.id, st)
 
 
@@ -377,9 +379,12 @@ async def cb_wizard(c: CallbackQuery):
     act, arg = parts[1], (parts[2] if len(parts) > 2 else "")
     if act == "x":
         return await c.answer()
-    if not st:
-        await c.message.edit_reply_markup(reply_markup=None)
-        return await c.answer("Черновик устарел — начни заново «➕ Съёмка»")
+    if not st or (st.get("msg") and c.message.message_id != st["msg"]):
+        try:
+            await c.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        return await c.answer("Это старое сообщение — работай с последним", show_alert=False)
     st["ts"] = time.time()
     d = st["d"]
     month = None
@@ -519,7 +524,9 @@ async def _flush(bot: Bot, chat: int):
         st["d"]["note"] = text[:1500]  # незаконченная съёмка без комментария — дописываем в неё
         st["ts"] = time.time()
     else:
+        old = st
         st = pending[chat] = new_draft(text, text)
+        st["msg"] = old.get("msg") if old else None
     await show(bot, chat, st)
 # ---------- напоминания и сводки ----------
 

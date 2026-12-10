@@ -4,6 +4,7 @@
 Переменные: BOT_TOKEN, ANTHROPIC_API_KEY, PUBLIC_URL, SHOOTS_DB (необязательно).
 """
 import asyncio
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -19,12 +20,27 @@ import ics
 import schedule as sch
 
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+
+
+async def _bot_forever(token: str):
+    # бот не должен молча умирать: падение — в журнал и перезапуск через 5 с
+    while True:
+        try:
+            await bot.run_bot(token)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logging.exception("бот упал, перезапуск")
+        await asyncio.sleep(5)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
     task = None
     if os.environ.get("BOT_TOKEN"):
-        task = asyncio.create_task(bot.run_bot(os.environ["BOT_TOKEN"]))
+        task = asyncio.create_task(_bot_forever(os.environ["BOT_TOKEN"]))
     yield
     if task:
         task.cancel()
