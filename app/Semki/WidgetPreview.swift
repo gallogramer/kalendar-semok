@@ -12,6 +12,12 @@ struct WidgetPreview: View {
             Theme.background
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    cap("Экран блокировки")
+                    HStack(spacing: 14) {
+                        LockRectView(snap: snap, now: now).frame(width: 172, height: 76).lockBox()
+                        LockCircleView(snap: snap, now: now).frame(width: 76, height: 76).lockBox(circle: true)
+                        NewShootCircleView().frame(width: 76, height: 76)
+                    }
                     cap("Главный экран")
                     HStack(spacing: 18) {
                         home(NextSmallView(snap: snap, now: now), w: 170, h: 170)
@@ -20,15 +26,9 @@ struct WidgetPreview: View {
                     home(NextMediumView(snap: snap, now: now), w: 358, h: 170)
                     home(DayView(snap: snap, now: now, large: false), w: 358, h: 170)
                     home(DayView(snap: snap, now: now, large: true), w: 358, h: 380)
-                    cap("Экран блокировки")
-                    HStack(spacing: 14) {
-                        LockRectView(snap: snap, now: now).frame(width: 172, height: 76).lockBox()
-                        LockCircleView(snap: snap, now: now).frame(width: 76, height: 76).lockBox(circle: true)
-                        NewShootCircleView().frame(width: 76, height: 76)
-                    }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 60)
+                .padding(.top, 50)
                 .padding(.bottom, 40)
             }
         }

@@ -111,7 +111,7 @@ struct NextMediumView: View {
                 }
                 .frame(width: 140)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(n.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text(n.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.white)
                     Label(DateUtil.isToday(n.start) ? "сегодня \(WStyle.hm(n.start))–\(WStyle.hm(n.end))"
                           : DateUtil.fmt("EEEEEE d MMM", n.start) + ", \(WStyle.hm(n.start))–\(WStyle.hm(n.end))",
                           systemImage: "clock")
