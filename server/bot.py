@@ -1,21 +1,38 @@
-"""Телеграм-бот: пишешь или пересылаешь сообщение — съёмка попадает в календарь."""
+"""Телеграм-бот календаря съёмок. Без ИИ и без угадывания: всё выбирается кнопками,
+а присланный или пересланный текст становится комментарием к съёмке."""
 import asyncio
 import os
+import time
 from datetime import date, timedelta
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
-                           Message)
+from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup,
+                           KeyboardButton, Message, ReplyKeyboardMarkup)
 
 import db
-import rules
 import schedule as sch
 
 router = Router()
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 
-# Черновики, ждущие «сохранить» / правки: chat_id -> {"draft": dict, "edit_id": int|None, "await_fix": bool}
+KINDS = ["Портрет", "Репортаж", "Свадьба", "Love story", "Семейная", "Предметка",
+         "Клип", "Интервью", "Контент", "Мероприятие", "Бэкстейдж", "Другое"]
+GEAR = ["Вторая камера", "24–70", "35 мм", "50 мм", "85 мм", "70–200", "Свет", "Стаб",
+        "Штатив", "Петлички", "Рекордер", "Дрон", "Отражатель", "Фон"]
+DURS = [(30, "30 мин"), (60, "1 ч"), (90, "1,5 ч"), (120, "2 ч"), (180, "3 ч"), (240, "4 ч"),
+        (360, "6 ч"), (0, "без конца")]
+MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь",
+          "Октябрь", "Ноябрь", "Декабрь"]
+WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
+
+MENU = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="➕ Съёмка")],
+                                     [KeyboardButton(text="📅 Сегодня"), KeyboardButton(text="Завтра"),
+                                      KeyboardButton(text="🗓 Неделя")]],
+                           resize_keyboard=True, is_persistent=True)
+
+# черновик на каждый чат: {"d": dict, "edit_id": int|None, "step": str, "await": str|None,
+#                          "half": bool, "chain": bool, "msg": int|None, "ts": float}
 pending: dict[int, dict] = {}
 
 
@@ -28,12 +45,23 @@ def owner_ok(m: Message | CallbackQuery) -> bool:
     return owner == uid
 
 
+def make_title(d: dict) -> str:
+    kind, client = d.get("kind") or "", d.get("client") or ""
+    if kind and client:
+        return f"{kind} · {client}"
+    if kind or client:
+        return kind or client
+    note = (d.get("note") or "").strip().split("\n")[0]
+    return (note[:32] + "…") if len(note) > 33 else (note or "Съёмка")
+
+
 def card(s: dict, with_id=True) -> str:
-    d = date.fromisoformat(s["date"])
-    when = sch.human_date(d)
-    if s.get("start"):
-        when += f", {s['start']}" + (f"–{s['end']}" if s.get("end") else "")
-    lines = [f"📷 <b>{s['title']}</b>" + (f"  <i>#{s['id']}</i>" if with_id and s.get("id") else ""), f"🗓 {when}"]
+    lines = [f"📷 <b>{s.get('title') or make_title(s)}</b>" + (f"  <i>#{s['id']}</i>" if with_id and s.get("id") else "")]
+    if s.get("date"):
+        when = sch.human_date(date.fromisoformat(s["date"]))
+        if s.get("start"):
+            when += f", {s['start']}" + (f"–{s['end']}" if s.get("end") else "")
+        lines.append(f"🗓 {when}")
     if s.get("kind"):
         lines.append(f"🎬 {s['kind']}")
     if s.get("place"):
@@ -44,25 +72,11 @@ def card(s: dict, with_id=True) -> str:
         lines.append("🎒 " + ", ".join(s["gear"]))
     if s.get("note"):
         lines.append(f"📝 {s['note']}")
-    cf = sch.conflicts(s)
-    if cf:
-        lines.append("⚠️ Попадает на " + ", ".join(f"{p['n']} пару ({p['start']}–{p['end']})" for p in cf))
+    if s.get("date"):
+        cf = sch.conflicts(s)
+        if cf:
+            lines.append("⚠️ Попадает на " + ", ".join(f"{p['n']} пару ({p['start']}–{p['end']})" for p in cf))
     return "\n".join(lines)
-
-
-def draft_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Сохранить", callback_data="save"),
-        InlineKeyboardButton(text="✏️ Поправить", callback_data="fix"),
-        InlineKeyboardButton(text="✖️", callback_data="drop"),
-    ]])
-
-
-def saved_kb(sid: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✏️ Изменить", callback_data=f"edit:{sid}"),
-        InlineKeyboardButton(text="🗑 Удалить", callback_data=f"del:{sid}"),
-    ]])
 
 
 def day_text(d: date) -> str:
@@ -87,30 +101,31 @@ async def start(m: Message):
     if not owner_ok(m):
         return await m.answer("Это личный бот.")
     await m.answer(
-        "Привет! Я веду твой календарь съёмок.\n\n"
-        "• Напиши как есть: «в субботу в 14 портрет на Патриках, взять 85 и свет»\n"
-        "• Или перешли сюда сообщение клиента — сам вытащу дату, время, место и технику\n"
-        "• Можно переслать несколько сообщений подряд и потом написать уточнение\n\n"
-        "/day — сегодня, /tomorrow — завтра, /week — неделя\n"
-        "/free — свободные окна на неделю\n"
+        "Привет! Я веду твой календарь съёмок. Ничего не угадываю — всё выбираешь сам кнопками.\n\n"
+        "• «➕ Съёмка» — дата → время → длительность → тип → техника → комментарий\n"
+        "• Напиши или перешли любое сообщение — оно станет комментарием, а дальше те же кнопки\n\n"
+        "/day — сегодня, /tomorrow — завтра, /week — неделя, /free — свободные окна\n"
         "/pairs — расписание пар\n"
         "/link — подписка для Календаря айфона и ключ для приложения",
-        parse_mode="HTML")
+        reply_markup=MENU)
 
 
 @router.message(Command("day", "today"))
+@router.message(F.text == "📅 Сегодня")
 async def cmd_day(m: Message):
     if owner_ok(m):
-        await m.answer(day_text(sch.today()), parse_mode="HTML")
+        await m.answer(day_text(sch.today()), parse_mode="HTML", reply_markup=MENU)
 
 
 @router.message(Command("tomorrow"))
+@router.message(F.text == "Завтра")
 async def cmd_tomorrow(m: Message):
     if owner_ok(m):
         await m.answer(day_text(sch.today() + timedelta(days=1)), parse_mode="HTML")
 
 
 @router.message(Command("week"))
+@router.message(F.text == "🗓 Неделя")
 async def cmd_week(m: Message):
     if not owner_ok(m):
         return
@@ -165,42 +180,267 @@ async def cmd_link(m: Message):
         parse_mode="HTML")
 
 
-# ---------- кнопки ----------
+# ---------- мастер съёмки на кнопках ----------
 
-@router.callback_query(F.data == "save")
-async def cb_save(c: CallbackQuery):
+def _rows(btns, n):
+    return [btns[i:i + n] for i in range(0, len(btns), n)]
+
+
+def _nav(st) -> list:
+    row = [B(text="✖️ Отмена", callback_data="w:drop")]
+    if not st["chain"]:
+        row.insert(0, B(text="‹ Назад", callback_data="w:s:final"))
+    return [row]
+
+
+def kb_date(st, month: str | None = None):
+    t = sch.today()
+    if month:  # сетка месяца
+        y, mo = map(int, month.split("-"))
+        first = date(y, mo, 1)
+        nxt = date(y + (mo == 12), mo % 12 + 1, 1)
+        prev = (first - timedelta(days=1)).replace(day=1)
+        rows = [[B(text="‹", callback_data=f"w:m:{prev:%Y-%m}"),
+                 B(text=f"{MONTHS[mo - 1]} {y}", callback_data="w:x"),
+                 B(text="›", callback_data=f"w:m:{nxt:%Y-%m}")],
+                [B(text=w, callback_data="w:x") for w in WD]]
+        cells = [B(text=" ", callback_data="w:x")] * first.weekday()
+        d = first
+        while d < nxt:
+            mark = "•" if d == t else ""
+            cells.append(B(text=f"{mark}{d.day}", callback_data=f"w:d:{d.isoformat()}"))
+            d += timedelta(days=1)
+        cells += [B(text=" ", callback_data="w:x")] * (-len(cells) % 7)
+        rows += _rows(cells, 7)
+        return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
+    days = [B(text="Сегодня", callback_data=f"w:d:{t.isoformat()}"),
+            B(text="Завтра", callback_data=f"w:d:{(t + timedelta(days=1)).isoformat()}")]
+    more = []
+    for i in range(2, 14):
+        d = t + timedelta(days=i)
+        more.append(B(text=f"{WD[d.weekday()]} {d.day}", callback_data=f"w:d:{d.isoformat()}"))
+    rows = [days] + _rows(more, 4) + [[B(text="📅 Другая дата", callback_data=f"w:m:{t:%Y-%m}")]]
+    return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
+
+
+def kb_time(st):
+    d = date.fromisoformat(st["d"]["date"])
+    pairs = sch.pairs_for(d)
+    busy = [(sch.to_min(p["start"]), sch.to_min(p["end"])) for p in pairs]
+    mm = 30 if st.get("half") else 0
+    hours = []
+    for h in range(8, 23):
+        m = h * 60 + mm
+        on_pair = any(a <= m < b for a, b in busy)
+        hours.append(B(text=("🎓" if on_pair else "") + f"{h}:{mm:02d}", callback_data=f"w:t:{sch.from_min(m)}"))
+    rows = _rows(hours, 5)
+    rows.append([B(text="Ровно :00" if mm else "·  :00  ·", callback_data="w:half:0"),
+                 B(text="·  :30  ·" if mm else "Пол-часа :30", callback_data="w:half:1")])
+    quick = []
+    if pairs:
+        quick.append(B(text=f"После пар ({pairs[-1]['end']})", callback_data=f"w:t:{pairs[-1]['end']}"))
+    for a, b in sch.free_windows(d)[:3]:
+        if pairs and a == pairs[-1]["end"]:
+            continue
+        quick.append(B(text=f"Окно {a}–{b}", callback_data=f"w:t:{a}"))
+    rows += _rows(quick, 2)
+    rows.append([B(text="Весь день, без времени", callback_data="w:t:-")])
+    return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
+
+
+def kb_dur(st):
+    btns = [B(text=t, callback_data=f"w:u:{m}") for m, t in DURS]
+    return InlineKeyboardMarkup(inline_keyboard=_rows(btns, 4) + _nav(st))
+
+
+def kb_kind(st):
+    cur = st["d"].get("kind")
+    btns = [B(text=("✓ " if k == cur else "") + k, callback_data=f"w:k:{i}") for i, k in enumerate(KINDS)]
+    rows = _rows(btns, 3) + [[B(text="Пропустить", callback_data="w:k:-")]]
+    return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
+
+
+def kb_gear(st):
+    have = set(st["d"].get("gear") or [])
+    btns = [B(text=("✅ " if g in have else "") + g, callback_data=f"w:g:{i}") for i, g in enumerate(GEAR)]
+    rows = _rows(btns, 3) + [[B(text="✍️ Своё", callback_data="w:f:gear"),
+                              B(text="Готово ›", callback_data="w:gd")]]
+    return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
+
+
+def kb_note(st):
+    rows = [[B(text="Без комментария ›", callback_data="w:s:final")]]
+    return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
+
+
+def kb_final(st):
+    rows = [
+        [B(text="🗓 Дата", callback_data="w:s:date"), B(text="⏰ Время", callback_data="w:s:time"),
+         B(text="⏳ Длительность", callback_data="w:s:dur")],
+        [B(text="🎬 Тип", callback_data="w:s:kind"), B(text="🎒 Техника", callback_data="w:s:gear"),
+         B(text="📝 Комментарий", callback_data="w:f:note")],
+        [B(text="📍 Место", callback_data="w:f:place"), B(text="👤 Клиент", callback_data="w:f:client"),
+         B(text="🏷 Название", callback_data="w:f:title")],
+        [B(text="✅ Сохранить", callback_data="w:save"), B(text="✖️ Отмена", callback_data="w:drop")],
+    ]
+    if st.get("edit_id"):
+        rows[-1].insert(1, B(text="🗑 Удалить", callback_data=f"del:{st['edit_id']}"))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+PROMPTS = {
+    "date": "Какой день?",
+    "time": "Во сколько начало? 🎓 — время попадает на пару.",
+    "dur": "Сколько по времени?",
+    "kind": "Что за съёмка?",
+    "gear": "Что взять? Нажимай всё нужное, потом «Готово».",
+    "note": "Напиши короткий комментарий одним сообщением — или пропусти.",
+    "final": "Проверь и сохрани. Любое поле можно поменять кнопкой.",
+}
+FIELD_ASK = {
+    "note": "Напиши комментарий одним сообщением.",
+    "place": "Напиши место (адрес, студия).",
+    "client": "Напиши, с кем съёмка.",
+    "title": "Напиши название съёмки.",
+    "gear": "Напиши, что ещё взять (через запятую).",
+}
+ORDER = ["date", "time", "dur", "kind", "gear", "note", "final"]
+
+
+def view(st, month=None):
+    step = st["step"]
+    kb = {"date": lambda: kb_date(st, month), "time": lambda: kb_time(st), "dur": lambda: kb_dur(st),
+          "kind": lambda: kb_kind(st), "gear": lambda: kb_gear(st), "note": lambda: kb_note(st),
+          "final": lambda: kb_final(st)}[step]()
+    d = dict(st["d"])
+    if step == "time" and d.get("date"):
+        pairs = sch.pairs_for(date.fromisoformat(d["date"]))
+        extra = ("\nПары: " + ", ".join(f"{p['n']}) {p['start']}–{p['end']}" for p in pairs)) if pairs else "\nПар нет."
+    else:
+        extra = ""
+    head = card(d, False) if any(d.get(k) for k in ("date", "kind", "note", "gear")) else "📷 <b>Новая съёмка</b>"
+    return f"{head}\n\n<b>{PROMPTS[step]}</b>{extra}", kb
+
+
+def next_step(st, after: str):
+    if st["chain"]:
+        i = ORDER.index(after) + 1
+        st["step"] = ORDER[i]
+        if st["step"] == "dur" and not st["d"].get("start"):
+            st["step"] = "kind"
+    else:
+        st["step"] = "final"
+    if st["step"] == "final":
+        st["chain"] = False
+
+
+async def show(bot: Bot, chat: int, st, edit_msg: Message | None = None, month=None):
+    text, kb = view(st, month)
+    if edit_msg is not None:
+        try:
+            await edit_msg.edit_text(text, parse_mode="HTML", reply_markup=kb)
+            st["msg"] = edit_msg.message_id
+            return
+        except Exception:
+            pass
+    if st.get("msg"):  # у старого сообщения убираем кнопки, чтобы не путаться
+        try:
+            await bot.edit_message_reply_markup(chat_id=chat, message_id=st["msg"], reply_markup=None)
+        except Exception:
+            pass
+    m = await bot.send_message(chat, text, parse_mode="HTML", reply_markup=kb)
+    st["msg"] = m.message_id
+
+
+def new_draft(note: str = "", source: str = "") -> dict:
+    return {"d": {"note": note.strip()[:1500], "gear": [], "source": source[:4000]},
+            "edit_id": None, "step": "date", "await": None, "half": False, "chain": True,
+            "msg": None, "ts": time.time()}
+
+
+@router.message(F.text == "➕ Съёмка")
+@router.message(Command("new"))
+async def cmd_new(m: Message):
+    if not owner_ok(m):
+        return
+    st = pending[m.chat.id] = new_draft()
+    await show(m.bot, m.chat.id, st)
+
+
+@router.callback_query(F.data.startswith("w:"))
+async def cb_wizard(c: CallbackQuery):
     if not owner_ok(c):
         return
-    st = pending.pop(c.message.chat.id, None)
+    chat = c.message.chat.id
+    st = pending.get(chat)
+    parts = c.data.split(":", 2)
+    act, arg = parts[1], (parts[2] if len(parts) > 2 else "")
+    if act == "x":
+        return await c.answer()
     if not st:
-        return await c.answer("Черновик уже не актуален")
-    drafts = st["drafts"]
-    saved = []
-    for d in drafts:
-        if st.get("edit_id"):
-            s = db.update_shoot(st["edit_id"], d)
+        await c.message.edit_reply_markup(reply_markup=None)
+        return await c.answer("Черновик устарел — начни заново «➕ Съёмка»")
+    st["ts"] = time.time()
+    d = st["d"]
+    month = None
+
+    if act == "drop":
+        pending.pop(chat, None)
+        await c.message.edit_text("Не сохранял.")
+        return await c.answer()
+    if act == "save":
+        if not d.get("date"):
+            st["step"] = "date"
+            await show(c.bot, chat, st, c.message)
+            return await c.answer("Сначала выбери дату")
+        d["title"] = d.get("title") or make_title(d)
+        data = {k: v for k, v in d.items() if k in db.FIELDS}
+        s = db.update_shoot(st["edit_id"], data) if st.get("edit_id") else db.add_shoot(data)
+        pending.pop(chat, None)
+        await c.message.edit_text(card(s) + "\n\n✅ В календаре", parse_mode="HTML",
+                                  reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                                      B(text="✏️ Изменить", callback_data=f"edit:{s['id']}"),
+                                      B(text="🗑 Удалить", callback_data=f"del:{s['id']}")]]))
+        return await c.answer("Сохранено")
+    if act == "s":
+        st["step"] = arg
+    elif act == "m":
+        month = arg
+    elif act == "d":
+        d["date"] = arg
+        next_step(st, "date")
+    elif act == "half":
+        st["half"] = arg == "1"
+    elif act == "t":
+        if arg == "-":
+            d["start"] = d["end"] = None
         else:
-            s = db.add_shoot(d)
-        saved.append(s)
-    await c.message.edit_text("\n\n".join(card(s) for s in saved) + "\n\n✅ В календаре", parse_mode="HTML",
-                              reply_markup=saved_kb(saved[0]["id"]) if len(saved) == 1 else None)
-    await c.answer("Сохранено")
-
-
-@router.callback_query(F.data == "fix")
-async def cb_fix(c: CallbackQuery):
-    st = pending.get(c.message.chat.id)
-    if not st or not owner_ok(c):
-        return await c.answer("Черновик уже не актуален")
-    st["await_fix"] = True
-    await c.message.answer("Напиши, что поправить: «не в 14, а в 16», «место — Хлебозавод», «добавь стаб»")
-    await c.answer()
-
-
-@router.callback_query(F.data == "drop")
-async def cb_drop(c: CallbackQuery):
-    pending.pop(c.message.chat.id, None)
-    await c.message.edit_text("Не сохранял.")
+            old = (sch.to_min(d["end"]) - sch.to_min(d["start"])) if d.get("start") and d.get("end") else None
+            d["start"] = arg
+            if old and not st["chain"]:  # при переносе длительность сохраняется
+                d["end"] = sch.from_min(min(sch.to_min(arg) + old, 23 * 60 + 59))
+        next_step(st, "time")
+    elif act == "u":
+        mins = int(arg)
+        d["end"] = sch.from_min(min(sch.to_min(d["start"]) + mins, 23 * 60 + 59)) if mins and d.get("start") else None
+        next_step(st, "dur")
+    elif act == "k":
+        d["kind"] = "" if arg == "-" else KINDS[int(arg)]
+        next_step(st, "kind")
+    elif act == "g":
+        g = GEAR[int(arg)]
+        gear = d.setdefault("gear", [])
+        gear.remove(g) if g in gear else gear.append(g)
+    elif act == "gd":
+        next_step(st, "gear")
+        if st["step"] == "note" and d.get("note"):  # комментарий уже есть из присланного текста
+            st["step"] = "final"
+            st["chain"] = False
+    elif act == "f":
+        st["await"] = arg
+        await c.message.answer(FIELD_ASK[arg])
+        return await c.answer()
+    await show(c.bot, chat, st, c.message, month)
     await c.answer()
 
 
@@ -208,8 +448,8 @@ async def cb_drop(c: CallbackQuery):
 async def cb_del(c: CallbackQuery):
     if not owner_ok(c):
         return
-    sid = int(c.data.split(":")[1])
-    db.delete_shoot(sid)
+    db.delete_shoot(int(c.data.split(":")[1]))
+    pending.pop(c.message.chat.id, None)
     await c.message.edit_text("🗑 Удалено.")
     await c.answer()
 
@@ -222,24 +462,15 @@ async def cb_edit(c: CallbackQuery):
     s = db.get_shoot(sid)
     if not s:
         return await c.answer("Съёмки уже нет")
-    pending[c.message.chat.id] = {"drafts": [s], "edit_id": sid, "await_fix": True}
-    await c.message.answer("Что поменять в этой съёмке?")
+    st = pending[c.message.chat.id] = {"d": {k: s.get(k) for k in db.FIELDS}, "edit_id": sid, "step": "final",
+                                       "await": None, "half": False, "chain": False, "msg": None, "ts": time.time()}
+    st["d"]["gear"] = list(s.get("gear") or [])
+    await show(c.bot, c.message.chat.id, st, c.message)
     await c.answer()
 
 
-# ---------- любые сообщения ----------
+# ---------- любой текст: ответ на поле мастера или комментарий к новой съёмке ----------
 
-def _text_of(m: Message) -> tuple[str, str | None]:
-    t = m.text or m.caption or ""
-    name = None
-    if m.forward_origin is not None:
-        o = m.forward_origin
-        name = getattr(getattr(o, "sender_user", None), "first_name", None) or getattr(o, "sender_user_name", None) \
-            or getattr(getattr(o, "chat", None), "title", None)
-    return t, name
-
-
-# склейка пачки пересланных сообщений: ждём 2 секунды тишины
 _buffers: dict[int, list[str]] = {}
 _timers: dict[int, asyncio.Task] = {}
 
@@ -249,17 +480,25 @@ async def on_text(m: Message):
     if not owner_ok(m):
         return await m.answer("Это личный бот.")
     chat = m.chat.id
+    text = m.text or m.caption or ""
     st = pending.get(chat)
-    if st and st.get("await_fix"):
-        st["await_fix"] = False
-        base = {k: v for k, v in st["drafts"][0].items() if k in db.FIELDS}
-        st["drafts"] = [rules.apply_fix(base, m.text or "")]
-        if not st["drafts"][0].get("date"):
-            st["await_fix"] = True
-            return await m.answer("Всё ещё не вижу дату. Напиши, например: «в субботу в 14» или «15.12».")
-        return await m.answer(card(st["drafts"][0], False) + "\n\nТак?", parse_mode="HTML", reply_markup=draft_kb())
-
-    _buffers.setdefault(chat, []).append(_text_of(m))
+    if st and st.get("await") and m.forward_origin is None:
+        field, st["await"] = st["await"], None
+        if field == "gear":
+            st["d"].setdefault("gear", [])
+            st["d"]["gear"] += [g.strip() for g in text.replace(";", ",").split(",") if g.strip()]
+        else:
+            st["d"][field] = text.strip()[:1500]
+        if field == "note" and st["chain"]:
+            st["step"], st["chain"] = "final", False
+        return await show(m.bot, chat, st)
+    # пачку пересланных сообщений склеиваем в один комментарий (2 секунды тишины)
+    who = None
+    if m.forward_origin is not None:
+        o = m.forward_origin
+        who = getattr(getattr(o, "sender_user", None), "first_name", None) or getattr(o, "sender_user_name", None) \
+            or getattr(getattr(o, "chat", None), "title", None)
+    _buffers.setdefault(chat, []).append(f"{who}: {text}" if who else text)
     if chat in _timers:
         _timers[chat].cancel()
     _timers[chat] = asyncio.create_task(_flush(m.bot, chat))
@@ -274,17 +513,14 @@ async def _flush(bot: Bot, chat: int):
     _timers.pop(chat, None)
     if not items:
         return
-    text = "\n".join(t for t, _ in items)
-    who = next((n for _, n in items if n), None)
-    r = rules.parse(text, forwarded_from=who)
-    d = r["shoot"]
-    d["source"] = text[:4000]
-    pending[chat] = {"drafts": [d], "edit_id": None, "await_fix": bool(r["question"])}
-    if r["question"]:
-        return await bot.send_message(chat, r["question"])
-    await bot.send_message(chat, "Записываю так:\n\n" + card(d, False), parse_mode="HTML", reply_markup=draft_kb())
-
-
+    text = "\n".join(items)
+    st = pending.get(chat)
+    if st and time.time() - st["ts"] < 1800 and not st["d"].get("note"):
+        st["d"]["note"] = text[:1500]  # незаконченная съёмка без комментария — дописываем в неё
+        st["ts"] = time.time()
+    else:
+        st = pending[chat] = new_draft(text, text)
+    await show(bot, chat, st)
 # ---------- напоминания и сводки ----------
 
 async def reminders(bot: Bot):
@@ -320,6 +556,7 @@ async def run_bot(token: str):
     dp = Dispatcher()
     dp.include_router(router)
     await bot.set_my_commands([
+        BotCommand(command="new", description="Новая съёмка"),
         BotCommand(command="day", description="Сегодня"),
         BotCommand(command="tomorrow", description="Завтра"),
         BotCommand(command="week", description="Неделя"),
