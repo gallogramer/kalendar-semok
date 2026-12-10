@@ -24,8 +24,8 @@ struct PeriodScreen: View {
                                 }
                                 .labelsHidden()
                                 HStack {
-                                    quick("Неделя", 6)
-                                    quick("2 недели", 13)
+                                    quick("7 дней", 6)
+                                    quick("14 дней", 13)
                                     quick("Месяц", 30)
                                     Spacer()
                                     Toggle("Окна", isOn: $showFree).fixedSize()
@@ -97,7 +97,7 @@ struct PeriodScreen: View {
     }
 
     private func quick(_ t: String, _ n: Int) -> some View {
-        Button(t) { from = DateUtil.today(); to = DateUtil.add(n, to: from) }
+        Button { from = DateUtil.today(); to = DateUtil.add(n, to: from) } label: { Text(t).lineLimit(1).fixedSize() }
             .buttonStyle(.glass)
     }
 
