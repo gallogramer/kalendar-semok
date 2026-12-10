@@ -19,7 +19,7 @@ targets:
     platform: iOS
     sources:
       - path: Semki
-        excludes: ["Info.plist"]
+        excludes: ["Info.plist", "Semki.entitlements"]
       - path: Shared
     dependencies:
       - target: SemkiWidget
@@ -27,6 +27,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ru.slava.semki
         INFOPLIST_FILE: Semki/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Semki/Semki.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: "Съёмки"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
@@ -39,12 +40,13 @@ targets:
     platform: iOS
     sources:
       - path: SemkiWidget
-        excludes: ["Info.plist"]
+        excludes: ["Info.plist", "SemkiWidget.entitlements"]
       - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ru.slava.semki.widget
         INFOPLIST_FILE: SemkiWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SemkiWidget/SemkiWidget.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "Съёмки"
         SKIP_INSTALL: YES

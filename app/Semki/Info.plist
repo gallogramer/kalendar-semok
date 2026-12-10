@@ -4,6 +4,15 @@
 <dict>
     <key>NSSupportsLiveActivities</key>
     <true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>ru.slava.semki</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>semki</string></array>
+        </dict>
+    </array>
     <key>CADisableMinimumFrameDurationOnPhone</key>
     <true/>
 </dict>

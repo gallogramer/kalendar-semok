@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 @MainActor
 final class Store: ObservableObject {
@@ -192,7 +193,11 @@ final class Store: ObservableObject {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("calendar.json")
     }
 
-    private func saveCache(_ data: Data) { try? data.write(to: cacheURL) }
+    private func saveCache(_ data: Data) {
+        try? data.write(to: cacheURL)
+        SharedBox.store(calendar: data, server: server, token: token)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
 
     private func loadCache() {
         guard let data = try? Data(contentsOf: cacheURL),

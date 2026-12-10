@@ -35,7 +35,8 @@ struct SemkiApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if UserDefaults.standard.bool(forKey: "livePreview") { LivePreview() } else { RootView() }
+                if UserDefaults.standard.bool(forKey: "widgetPreview") { WidgetPreview() }
+                else if UserDefaults.standard.bool(forKey: "livePreview") { LivePreview() } else { RootView() }
             }
                 .environmentObject(store)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
@@ -90,6 +91,18 @@ struct RootView: View {
         .fontWeight(.light)
         .preferredColorScheme(.dark)
         .onAppear { showSetup = !store.configured }
+        .onOpenURL { url in
+            switch url.host {
+            case "new":
+                nav.tab = 2
+                UserDefaults.standard.set(true, forKey: "openNew")
+                NotificationCenter.default.post(name: .openNewShoot, object: nil)
+            case "day":
+                nav.selected = DateUtil.today(); nav.tab = 0
+            default:
+                nav.selected = DateUtil.today(); nav.tab = 2
+            }
+        }
         .sheet(isPresented: $showSetup) {
             SetupView().environmentObject(store)
         }

@@ -4,7 +4,13 @@ import WidgetKit
 
 @main
 struct SemkiWidgetBundle: WidgetBundle {
-    var body: some Widget { ShootLiveActivity() }
+    var body: some Widget {
+        ShootLiveActivity()
+        NextShootWidget()
+        DayWidget()
+        LockShootWidget()
+        NewShootWidget()
+    }
 }
 
 struct ShootLiveActivity: Widget {
