@@ -44,8 +44,16 @@ final class Store: ObservableObject {
             Shoot(id: 6, date: k(8), start: "15:20", end: "16:50", title: "Предметка", kind: "Предметка",
                   place: "", client: "", gear: ["Фон", "Свет"], note: "", color: nil),
         ]
+        // съёмка через 40 минут — чтобы на снимке был виден Dynamic Island
+        let soon = DateUtil.nowMinutes() + 40
+        let soonDay = soon < 22 * 60 ? 0 : 1
+        let sm = soon < 22 * 60 ? soon : 10 * 60
+        shoots.append(Shoot(id: 7, date: k(soonDay), start: DateUtil.hhmm(sm), end: DateUtil.hhmm(sm + 120),
+                            title: "Love story · Катя и Миша", kind: "Love story", place: "Нескучный сад",
+                            client: "Катя и Миша", gear: ["50 мм", "85 мм", "Отражатель"], note: "", color: nil))
         week = ["1": [1, 2, 3], "2": [2, 3, 4], "3": [1, 2], "4": [3, 4, 5], "5": [1, 2, 4], "6": [], "7": []]
         lastSync = Date()
+        Task { await LiveShoot.sync(shoots, pairsOn: { [weak self] d in self?.pairs(on: d) ?? [] }) }
     }
 
     // MARK: — сеть
@@ -91,6 +99,7 @@ final class Store: ObservableObject {
             error = nil
             saveCache(data)
             await scheduleReminders()
+            await LiveShoot.sync(shoots, pairsOn: { [weak self] d in self?.pairs(on: d) ?? [] })
         } catch {
             self.error = error.localizedDescription
         }

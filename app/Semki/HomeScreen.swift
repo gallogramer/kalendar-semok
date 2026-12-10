@@ -35,13 +35,22 @@ struct HomeScreen: View {
             }
             .sheet(item: $edit) { t in ShootEditor(target: t).environmentObject(store) }
             .onChange(of: month) { _, d in Task { await store.refresh(around: d) } }
+            .onReceive(NotificationCenter.default.publisher(for: .openNewShoot)) { _ in openNewIfAsked() }
             .onAppear {
+                openNewIfAsked()
                 // для снимков экрана: -openEditor YES открывает карточку съёмки
                 if UserDefaults.standard.bool(forKey: "openEditor"), let s = store.shoots.first(where: { $0.id == 3 }) {
                     edit = EditTarget(shoot: s, date: s.day)
                 }
             }
         }
+    }
+
+    private func openNewIfAsked() {
+        guard UserDefaults.standard.bool(forKey: "openNew") else { return }
+        UserDefaults.standard.set(false, forKey: "openNew")
+        nav.tab = 2
+        edit = EditTarget(shoot: nil, date: nav.selected, start: nil)
     }
 
     private var dayList: some View {
@@ -280,6 +289,7 @@ struct MonthCard: View {
         }
         .padding(18)
         .glassEffect(.regular.tint(.white.opacity(0.04)), in: .rect(cornerRadius: 30))
+        .sensoryFeedback(.selection, trigger: selected)
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in
             if v.translation.width < -40 { shift(1) } else if v.translation.width > 40 { shift(-1) }
         })

@@ -19,13 +19,33 @@ targets:
     platform: iOS
     sources:
       - path: Semki
+        excludes: ["Info.plist"]
+      - path: Shared
+    dependencies:
+      - target: SemkiWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ru.slava.semki
+        INFOPLIST_FILE: Semki/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: "Съёмки"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_STRICT_CONCURRENCY: minimal
+  SemkiWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SemkiWidget
+        excludes: ["Info.plist"]
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.slava.semki.widget
+        INFOPLIST_FILE: SemkiWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Съёмки"
+        SKIP_INSTALL: YES
         SWIFT_STRICT_CONCURRENCY: minimal

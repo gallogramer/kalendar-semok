@@ -15,7 +15,12 @@ struct SemkiApp: App {
                     await store.refresh()
                 }
                 .onChange(of: phase) { _, p in
-                    if p == .active { Task { await store.refresh() } }
+                    if p == .active {
+                        Task { await store.refresh() }
+                        if UserDefaults.standard.bool(forKey: "openNew") {
+                            NotificationCenter.default.post(name: .openNewShoot, object: nil)
+                        }
+                    }
                 }
         }
     }
