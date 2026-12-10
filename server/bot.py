@@ -9,7 +9,7 @@ from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton, Inli
                            Message)
 
 import db
-import parser as ai
+import rules
 import schedule as sch
 
 router = Router()
@@ -229,16 +229,14 @@ async def cb_edit(c: CallbackQuery):
 
 # ---------- любые сообщения ----------
 
-def _text_of(m: Message) -> str:
+def _text_of(m: Message) -> tuple[str, str | None]:
     t = m.text or m.caption or ""
-    who = ""
+    name = None
     if m.forward_origin is not None:
         o = m.forward_origin
-        name = getattr(getattr(o, "sender_user", None), "full_name", None) or getattr(o, "sender_user_name", None) \
-            or getattr(getattr(o, "chat", None), "title", None) or "кто-то"
-        when = getattr(o, "date", None)
-        who = f"[Пересланное сообщение от {name}" + (f", написано {when:%d.%m.%Y %H:%M}" if when else "") + "] "
-    return who + t
+        name = getattr(getattr(o, "sender_user", None), "first_name", None) or getattr(o, "sender_user_name", None) \
+            or getattr(getattr(o, "chat", None), "title", None)
+    return t, name
 
 
 # склейка пачки пересланных сообщений: ждём 2 секунды тишины
@@ -254,13 +252,11 @@ async def on_text(m: Message):
     st = pending.get(chat)
     if st and st.get("await_fix"):
         st["await_fix"] = False
-        await m.bot.send_chat_action(chat, "typing")
-        prev = {k: v for k, v in st["drafts"][0].items() if k in db.FIELDS}
-        res = await ai.parse(m.text or "", previous=prev)
-        if not res or not res.shoots:
+        base = {k: v for k, v in st["drafts"][0].items() if k in db.FIELDS}
+        st["drafts"] = [rules.apply_fix(base, m.text or "")]
+        if not st["drafts"][0].get("date"):
             st["await_fix"] = True
-            return await m.answer("Не понял правку, напиши ещё раз по-другому.")
-        st["drafts"] = [x.model_dump() for x in res.shoots[:1]]
+            return await m.answer("Всё ещё не вижу дату. Напиши, например: «в субботу в 14» или «15.12».")
         return await m.answer(card(st["drafts"][0], False) + "\n\nТак?", parse_mode="HTML", reply_markup=draft_kb())
 
     _buffers.setdefault(chat, []).append(_text_of(m))
@@ -274,24 +270,19 @@ async def _flush(bot: Bot, chat: int):
         await asyncio.sleep(2.0)
     except asyncio.CancelledError:
         return
-    texts = _buffers.pop(chat, [])
+    items = _buffers.pop(chat, [])
     _timers.pop(chat, None)
-    if not texts:
+    if not items:
         return
-    await bot.send_chat_action(chat, "typing")
-    res = await ai.parse("\n\n".join(texts))
-    if res is None:
-        return await bot.send_message(chat, "Не получилось разобрать — модель не ответила. Попробуй ещё раз.")
-    if not res.shoots:
-        return await bot.send_message(chat, res.question or "Не вижу тут съёмки. Напиши дату и что снимаем.")
-    drafts = [x.model_dump() for x in res.shoots]
-    for d in drafts:
-        d["source"] = "\n\n".join(texts)[:4000]
-    pending[chat] = {"drafts": drafts, "edit_id": None, "await_fix": False}
-    head = "Нашёл съёмку:" if len(drafts) == 1 else f"Нашёл съёмок: {len(drafts)}"
-    tail = f"\n\n❓ {res.question}" if res.question else ""
-    await bot.send_message(chat, head + "\n\n" + "\n\n".join(card(d, False) for d in drafts) + tail,
-                           parse_mode="HTML", reply_markup=draft_kb())
+    text = "\n".join(t for t, _ in items)
+    who = next((n for _, n in items if n), None)
+    r = rules.parse(text, forwarded_from=who)
+    d = r["shoot"]
+    d["source"] = text[:4000]
+    pending[chat] = {"drafts": [d], "edit_id": None, "await_fix": bool(r["question"])}
+    if r["question"]:
+        return await bot.send_message(chat, r["question"])
+    await bot.send_message(chat, "Записываю так:\n\n" + card(d, False), parse_mode="HTML", reply_markup=draft_kb())
 
 
 # ---------- напоминания и сводки ----------

@@ -1,7 +1,5 @@
 aiogram>=3.13
-anthropic>=1.0
 fastapi>=0.115
 uvicorn>=0.32
 pydantic>=2.8
 tzdata
-openai>=1.50
