@@ -272,24 +272,36 @@ def kb_date(st, month: str | None = None):
 def kb_time(st):
     d = date.fromisoformat(st["d"]["date"])
     pairs = sch.pairs_for(d)
+    have = {p["n"] for p in pairs}
+    bells = db.get("bells", db.DEFAULT_BELLS)
     busy = [(sch.to_min(p["start"]), sch.to_min(p["end"])) for p in pairs]
+    # 1) пары этого дня — галочками прямо здесь
+    rows = [[B(text=("✅ " if i in have else "") + f"{i} пара", callback_data=f"w:p:{i}")
+             for i in range(1, len(bells) + 1)][:3],
+            [B(text=("✅ " if i in have else "") + f"{i} пара", callback_data=f"w:p:{i}")
+             for i in range(1, len(bells) + 1)][3:]]
+    # 2) быстрые кнопки от пар
+    quick = []
+    for k, p in enumerate(pairs):
+        nxt = pairs[k + 1] if k + 1 < len(pairs) else None
+        if nxt is None:
+            quick.append(B(text=f"После пар · {p['end']}", callback_data=f"w:t:{p['end']}"))
+        elif sch.to_min(nxt["start"]) - sch.to_min(p["end"]) >= 30:
+            quick.append(B(text=f"Между {p['n']} и {nxt['n']} · {p['end']}", callback_data=f"w:t:{p['end']}"))
+    if pairs and sch.to_min(pairs[0]["start"]) >= 9 * 60 + 30:
+        quick.insert(0, B(text=f"До пар · {sch.from_min(sch.to_min(pairs[0]['start']) - 120)}",
+                          callback_data=f"w:t:{sch.from_min(sch.to_min(pairs[0]['start']) - 120)}"))
+    rows += _rows(quick, 2)
+    # 3) любые часы
     mm = 30 if st.get("half") else 0
     hours = []
     for h in range(8, 23):
         m = h * 60 + mm
-        on_pair = any(a <= m < b for a, b in busy)
+        on_pair = any(x <= m < y for x, y in busy)
         hours.append(B(text=("🎓" if on_pair else "") + f"{h}:{mm:02d}", callback_data=f"w:t:{sch.from_min(m)}"))
-    rows = _rows(hours, 5)
+    rows += _rows(hours, 5)
     rows.append([B(text="Ровно :00" if mm else "·  :00  ·", callback_data="w:half:0"),
                  B(text="·  :30  ·" if mm else "Пол-часа :30", callback_data="w:half:1")])
-    quick = []
-    if pairs:
-        quick.append(B(text=f"После пар ({pairs[-1]['end']})", callback_data=f"w:t:{pairs[-1]['end']}"))
-    for a, b in (sch.free_windows(d)[:3] if pairs else []):
-        if a == pairs[-1]["end"]:
-            continue
-        quick.append(B(text=f"Окно {a}–{b}", callback_data=f"w:t:{a}"))
-    rows += _rows(quick, 2)
     rows.append([B(text="Весь день, без времени", callback_data="w:t:-")])
     return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
 
@@ -336,7 +348,7 @@ def kb_final(st):
 
 PROMPTS = {
     "date": "Какой день?",
-    "time": "Во сколько начало? 🎓 — время попадает на пару.",
+    "time": "Во сколько начало?",
     "dur": "Сколько по времени?",
     "kind": "Что за съёмка?",
     "gear": "Что взять? Нажимай всё нужное, потом «Готово».",
@@ -361,7 +373,9 @@ def view(st, month=None):
     d = dict(st["d"])
     if step == "time" and d.get("date"):
         pairs = sch.pairs_for(date.fromisoformat(d["date"]))
-        extra = ("\nПары: " + ", ".join(f"{p['n']}) {p['start']}–{p['end']}" for p in pairs)) if pairs else "\nПар нет."
+        wd = ["понедельники", "вторники", "среды", "четверги", "пятницы", "субботы", "воскресенья"][date.fromisoformat(d["date"]).weekday()]
+        extra = ("\n🎓 Пары: " + ", ".join(f"{p['n']}) {p['start']}–{p['end']}" for p in pairs) if pairs
+                 else "\n🎓 Пар не отмечено") + f"\n<i>Отметь пары этого дня кнопками сверху — запомню на все {wd}. 🎓 у часа = на паре.</i>"
     else:
         extra = ""
     head = card(d, False) if any(d.get(k) for k in ("date", "kind", "note", "gear")) else "📷 <b>Новая съёмка</b>"
@@ -460,6 +474,12 @@ async def cb_wizard(c: CallbackQuery):
     elif act == "d":
         d["date"] = arg
         next_step(st, "date")
+    elif act == "p":  # пара в этот день недели — вкл/выкл, запоминается
+        wd = str(date.fromisoformat(d["date"]).isoweekday())
+        week = db.get("week", db.DEFAULT_WEEK)
+        cur = set(week.get(wd, [])) ^ {int(arg)}
+        week[wd] = sorted(cur)
+        db.put("week", week)
     elif act == "half":
         st["half"] = arg == "1"
     elif act == "t":
