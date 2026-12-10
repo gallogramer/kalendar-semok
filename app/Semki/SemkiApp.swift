@@ -10,6 +10,26 @@ struct SemkiApp: App {
         if let v = UserDefaults.standard.string(forKey: "demoLook"), let i = Int(v) {
             UserDefaults.standard.set(i, forKey: "look")
         }
+        // для снимков экрана: -demoPhoto YES кладёт на фон пробную картинку
+        if UserDefaults.standard.bool(forKey: "demoPhoto") {
+            let size = CGSize(width: 1200, height: 2600)
+            let img = UIGraphicsImageRenderer(size: size).image { ctx in
+                let cg = ctx.cgContext
+                let colors = [UIColor(red: 0.95, green: 0.55, blue: 0.30, alpha: 1).cgColor,
+                              UIColor(red: 0.35, green: 0.20, blue: 0.55, alpha: 1).cgColor,
+                              UIColor(red: 0.05, green: 0.10, blue: 0.25, alpha: 1).cgColor] as CFArray
+                let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1])!
+                cg.drawLinearGradient(g, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+                UIColor(white: 1, alpha: 0.9).setFill()
+                cg.fillEllipse(in: CGRect(x: 700, y: 350, width: 260, height: 260))
+                UIColor(white: 0, alpha: 0.85).setFill()
+                cg.fill(CGRect(x: 0, y: 1900, width: size.width, height: 700))
+            }
+            if let d = img.jpegData(compressionQuality: 0.9), PhotoBackground.save(d) {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "photoStamp")
+                UserDefaults.standard.set(PhotoBackground.photoIndex, forKey: "look")
+            }
+        }
     }
 
     var body: some Scene {
@@ -89,7 +109,11 @@ enum Theme {
         Look(name: "Графит", accent: Color(red: 0.88, green: 0.88, blue: 0.90), glow: Color(red: 0.38, green: 0.40, blue: 0.44),
              deep: Color(red: 0.16, green: 0.17, blue: 0.19), base: Color(red: 0.02, green: 0.02, blue: 0.03)),
     ]
-    static var look: Look { looks[min(max(Prefs.int("look", 0), 0), looks.count - 1)] }
+    /// при своём фото акцент мятный
+    static var look: Look {
+        let i = Prefs.int("look", 0)
+        return looks[(0..<looks.count).contains(i) ? i : 0]
+    }
     /// акцент кнопок — по выбранному фону
     static var accent: Color { look.accent }
     /// янтарный — круглая кнопка паузы
@@ -122,8 +146,30 @@ struct LightLeakBackground: View {
     @AppStorage("look") private var lookIndex = 0
     @AppStorage("still") private var still = false
     @AppStorage("glowLevel") private var glowLevel = 1.0
+    @AppStorage("photoStamp") private var photoStamp = 0.0
+    @AppStorage("photoBlur") private var photoBlur = 0.0
+    @AppStorage("photoDim") private var photoDim = 0.45
     var body: some View {
-        let l = Theme.looks[min(max(lookIndex, 0), Theme.looks.count - 1)]
+        if lookIndex == PhotoBackground.photoIndex, let img = PhotoBackground.image(stamp: photoStamp) {
+            GeometryReader { g in
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: g.size.width, height: g.size.height)
+                    .clipped()
+                    .blur(radius: photoBlur)
+                    .overlay(Color.black.opacity(photoDim))
+                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom))
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        } else {
+            leaks
+        }
+    }
+
+    @ViewBuilder private var leaks: some View {
+        let l = Theme.looks[(0..<Theme.looks.count).contains(lookIndex) ? lookIndex : 0]
         let k = min(max(glowLevel, 0.2), 1.4)
         TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate

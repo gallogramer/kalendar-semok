@@ -57,6 +57,14 @@ jobs:
             xcrun simctl io $U screenshot shots/look$L.png
             xcrun simctl terminate $U ru.slava.semki || true
           done
+          xcrun simctl launch $U ru.slava.semki -demo YES -startTab 2 -demoPhoto YES -AppleLanguages "(ru)" -AppleLocale ru_RU
+          sleep 7
+          xcrun simctl io $U screenshot shots/photo.png
+          xcrun simctl terminate $U ru.slava.semki || true
+          xcrun simctl launch $U ru.slava.semki -demo YES -startTab 3 -AppleLanguages "(ru)" -AppleLocale ru_RU
+          sleep 6
+          xcrun simctl io $U screenshot shots/photoset.png
+          xcrun simctl terminate $U ru.slava.semki || true
           xcrun simctl launch $U ru.slava.semki -demo YES -startTab 2 -demoLook 0 -AppleLanguages "(ru)" -AppleLocale ru_RU
           sleep 5
           xcrun simctl terminate $U ru.slava.semki || true

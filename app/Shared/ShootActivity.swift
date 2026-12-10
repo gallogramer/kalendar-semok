@@ -29,6 +29,7 @@ enum LiveStyle {
 }
 
 /// До начала — обратный отсчёт до старта, во время съёмки — сколько осталось.
+/// Системный таймер растягивается на всю ширину, поэтому выравнивание задаём явно.
 struct Countdown: View {
     let s: ShootActivityAttributes.ContentState
     let live: Bool
@@ -37,15 +38,35 @@ struct Countdown: View {
         let target = live ? s.end : s.start
         Text(timerInterval: min(now, target)...target, countsDown: true)
             .monospacedDigit()
-            .multilineTextAlignment(.trailing)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
     }
 }
 
-struct Details: View {
+/// Карточка на экране блокировки: всё по центру, без списка техники.
+struct LockScreenView: View {
     let s: ShootActivityAttributes.ContentState
     let live: Bool
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "camera.fill")
+                Text(live ? "Идёт съёмка" : "Следующая съёмка")
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.black.opacity(0.85))
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background(live ? LiveStyle.mint : .white.opacity(0.85), in: .capsule)
+
+            Countdown(s: s, live: live)
+                .font(.system(size: 46, weight: .thin))
+                .foregroundStyle(live ? LiveStyle.mint : .white)
+
+            Text(s.title)
+                .font(.headline)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .center)
+
             HStack(spacing: 10) {
                 Text("\(LiveStyle.hhmm(s.start))–\(LiveStyle.hhmm(s.end))").monospacedDigit()
                 if !s.place.isEmpty {
@@ -54,51 +75,22 @@ struct Details: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-            if !s.gear.isEmpty {
-                Label(s.gear, systemImage: "bag").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            .frame(maxWidth: .infinity, alignment: .center)
+
             if !s.pairWarning.isEmpty {
-                Label(s.pairWarning, systemImage: "graduationcap.fill").font(.caption).foregroundStyle(LiveStyle.amber)
+                Label(s.pairWarning, systemImage: "graduationcap.fill")
+                    .font(.caption).foregroundStyle(LiveStyle.amber)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
+
             ProgressView(timerInterval: s.start...s.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                 .tint(live ? LiveStyle.mint : .white.opacity(0.3))
+                .padding(.horizontal, 8)
+                .padding(.top, 2)
         }
-    }
-}
-
-struct LockScreenView: View {
-    let s: ShootActivityAttributes.ContentState
-    let live: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(live ? "Идёт съёмка" : "Следующая съёмка")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.black.opacity(0.85))
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(live ? LiveStyle.mint : .white.opacity(0.85), in: .capsule)
-                Spacer()
-                Image(systemName: "camera.fill").foregroundStyle(LiveStyle.mint)
-            }
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(s.title).font(.headline).lineLimit(1)
-                }
-                Spacer()
-                Countdown(s: s, live: live).font(.system(size: 34, weight: .light))
-            }
-            Details(s: s, live: live)
-        }
-        .padding(16)
-    }
-}
-
-/// Части островка — общие для системы и для пробного показа в приложении.
-struct IslandLeading: View {
-    let live: Bool
-    var body: some View {
-        Label(live ? "Идёт" : "Скоро", systemImage: "camera.fill")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(live ? LiveStyle.mint : LiveStyle.amber)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 }

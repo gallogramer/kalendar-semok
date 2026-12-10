@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Редкие настройки — всё хранится на телефоне.
@@ -7,6 +8,31 @@ enum Prefs {
     static func int(_ k: String, _ def: Int) -> Int { d.object(forKey: k) == nil ? def : d.integer(forKey: k) }
     static var dayFrom: Int { int("dayFrom", 8) }
     static var dayTo: Int { max(int("dayTo", 24), dayFrom + 4) }
+}
+
+/// Своё фото на фоне: хранится в папке приложения, читается один раз.
+enum PhotoBackground {
+    static let photoIndex = 99
+    static var url: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("background.jpg")
+    }
+    private static var cache: (stamp: Double, image: UIImage?)?
+    static func image(stamp: Double) -> UIImage? {
+        if let c = cache, c.stamp == stamp { return c.image }
+        let img = UIImage(contentsOfFile: url.path)
+        cache = (stamp, img)
+        return img
+    }
+    /// Уменьшаем до размера экрана, чтобы не держать в памяти 50 мегапикселей.
+    static func save(_ data: Data) -> Bool {
+        guard let src = UIImage(data: data) else { return false }
+        let maxSide: CGFloat = 2600
+        let k = min(1, maxSide / max(src.size.width, src.size.height))
+        let size = CGSize(width: src.size.width * k, height: src.size.height * k)
+        let img = UIGraphicsImageRenderer(size: size).image { _ in src.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let jpg = img.jpegData(compressionQuality: 0.88) else { return false }
+        return (try? jpg.write(to: url, options: .atomic)) != nil
+    }
 }
 
 /// Цвет фона: основа, свечение бликов и акцент кнопок.
@@ -24,6 +50,11 @@ struct SettingsScreen: View {
     @AppStorage("look") private var look = 0
     @AppStorage("still") private var still = false
     @AppStorage("glowLevel") private var glowLevel = 1.0
+    @AppStorage("photoStamp") private var photoStamp = 0.0
+    @AppStorage("photoBlur") private var photoBlur = 0.0
+    @AppStorage("photoDim") private var photoDim = 0.45
+    @State private var pick: PhotosPickerItem?
+    @State private var photoError = false
     @AppStorage("startTab") private var startTab = 2
     @AppStorage("remindDay") private var remindDay = true
     @AppStorage("remind2h") private var remind2h = true
@@ -57,7 +88,7 @@ struct SettingsScreen: View {
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
 
-                        card("Цвет фона") {
+                        card("Фон") {
                             HStack(spacing: 0) {
                                 ForEach(Array(Theme.looks.enumerated()), id: \.offset) { i, l in
                                     VStack(spacing: 6) {
@@ -75,10 +106,30 @@ struct SettingsScreen: View {
                                 }
                             }
                             .sensoryFeedback(.selection, trigger: look) { _, _ in haptics }
-                            Toggle("Блики двигаются", isOn: Binding(get: { !still }, set: { still = !$0 }))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Яркость бликов").font(.subheadline)
-                                Slider(value: $glowLevel, in: 0.2...1.4)
+
+                            HStack(spacing: 12) {
+                                PhotosPicker(selection: $pick, matching: .images) {
+                                    Label(photoStamp > 0 ? "Другое фото" : "Своё фото на фон", systemImage: "photo")
+                                }
+                                .buttonStyle(.glass)
+                                if photoStamp > 0 {
+                                    Button(look == PhotoBackground.photoIndex ? "Фото выбрано" : "Вернуть фото") {
+                                        withAnimation { look = PhotoBackground.photoIndex }
+                                    }
+                                    .buttonStyle(.glass)
+                                    .disabled(look == PhotoBackground.photoIndex)
+                                }
+                            }
+                            if photoError {
+                                Text("Не получилось открыть это фото").font(.caption).foregroundStyle(.red)
+                            }
+
+                            if look == PhotoBackground.photoIndex {
+                                slider("Размытие фото", $photoBlur, 0...30)
+                                slider("Затемнение", $photoDim, 0...0.85)
+                            } else {
+                                Toggle("Блики двигаются", isOn: Binding(get: { !still }, set: { still = !$0 }))
+                                slider("Яркость бликов", $glowLevel, 0.2...1.4)
                             }
                         }
 
@@ -103,7 +154,7 @@ struct SettingsScreen: View {
                         .onChange(of: remindDay) { _, _ in Task { await store.refresh() } }
                         .onChange(of: remind2h) { _, _ in Task { await store.refresh() } }
 
-                        card("Островок вверху экрана") {
+                        card("Экран блокировки") {
                             Toggle("Показывать ближайшую съёмку", isOn: $island)
                             if island {
                                 Picker("Появляется за", selection: $islandHours) {
@@ -112,7 +163,7 @@ struct SettingsScreen: View {
                                     Text("6 часов").tag(6)
                                 }
                                 .pickerStyle(.segmented)
-                                Text("Появляется за столько часов до начала и держится до конца съёмки.")
+                                Text("Карточка с таймером появляется за столько часов до начала и держится до конца съёмки.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -145,6 +196,20 @@ struct SettingsScreen: View {
             .navigationTitle("Настройки")
             .navigationDestination(for: String.self) { _ in ScheduleScreen() }
             .sheet(isPresented: $showSetup) { SetupView().environmentObject(store) }
+            .onChange(of: pick) { _, item in
+                guard let item else { return }
+                Task {
+                    let data = try? await item.loadTransferable(type: Data.self)
+                    if let data, PhotoBackground.save(data) {
+                        photoError = false
+                        photoStamp = Date().timeIntervalSince1970
+                        withAnimation { look = PhotoBackground.photoIndex }
+                    } else {
+                        photoError = true
+                    }
+                    pick = nil
+                }
+            }
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "openPairs") && path.isEmpty { path = ["pairs"] }
             }
@@ -158,6 +223,13 @@ struct SettingsScreen: View {
             return short[i - 1] + " " + l.map(String.init).joined(separator: ",")
         }
         return parts.isEmpty ? "Пар не отмечено — нажми, чтобы отметить" : parts.joined(separator: " · ")
+    }
+
+    private func slider(_ t: String, _ v: Binding<Double>, _ r: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(t).font(.subheadline)
+            Slider(value: v, in: r)
+        }
     }
 
     private func card<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {

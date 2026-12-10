@@ -38,7 +38,7 @@ enum LiveShoot {
         let clash = pairsOn(s.day).filter { a < $0.endMin && $0.startMin < b }
         let state = ShootActivityAttributes.ContentState(
             start: st, end: en, title: s.title, place: s.place,
-            gear: s.gear.joined(separator: " · "),
+            gear: "",
             pairWarning: clash.isEmpty ? "" : "на " + clash.map { "\($0.n)" }.joined(separator: ", ") + " паре")
         // stale в момент старта: система сама перерисует «Скоро» → «Идёт»
         let content = ActivityContent(state: state, staleDate: now < st ? st : en)
