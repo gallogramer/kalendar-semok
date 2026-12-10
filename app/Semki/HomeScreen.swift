@@ -170,26 +170,27 @@ struct StatusPanel: View {
         TimelineView(.periodic(from: .now, by: 1)) { tl in
             let st = status(at: tl.date)
             if let st {
-                VStack(spacing: 12) {
+                VStack(spacing: 6) {
                     Pill(text: st.pill, color: st.live ? Theme.accent : .white.opacity(0.85))
-                    HStack(alignment: .center) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(st.timer)
-                                .font(.system(size: 44, weight: .light).monospacedDigit())
-                                .contentTransition(.numericText())
-                            Text(st.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer()
-                        Button {
-                            nav.selected = st.shoot.day
-                            nav.tab = 0
-                        } label: {
-                            Image(systemName: "arrow.up.right")
-                                .font(.title3.weight(.medium))
-                                .foregroundStyle(.black.opacity(0.8))
-                                .frame(width: 54, height: 54)
-                                .background(Theme.amber, in: .circle)
-                        }
+                        .padding(.bottom, 4)
+                    Text(st.timer)
+                        .font(.system(size: 50, weight: .thin).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    Text(st.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    Button {
+                        nav.selected = st.shoot.day
+                        nav.tab = 0
+                    } label: {
+                        Image(systemName: "arrow.up.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.black.opacity(0.8))
+                            .frame(width: 36, height: 36)
+                            .background(Theme.amber, in: .circle)
                     }
                 }
                 .padding(20)
