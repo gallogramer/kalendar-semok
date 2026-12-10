@@ -114,6 +114,8 @@ struct ShootEditor: View {
                 }
             }
             .onAppear(perform: load)
+            .environment(\.timeZone, DateUtil.cal.timeZone)
+            .environment(\.calendar, DateUtil.cal)
         }
         .presentationDetents([.large])
     }

@@ -47,6 +47,8 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .environment(\.timeZone, DateUtil.cal.timeZone)
+        .environment(\.calendar, DateUtil.cal)
         .environmentObject(nav)
         .tint(Theme.accent)
         .fontWeight(.light)
