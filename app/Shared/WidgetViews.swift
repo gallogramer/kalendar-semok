@@ -186,14 +186,16 @@ struct DayView: View {
 struct DayStrip: View {
     let items: [WidgetSnapshot.Item]
     let now: Date
+
+    static func pos(_ d: Date, _ w: CGFloat) -> CGFloat {
+        let from = 8.0 * 60, to = 23.0 * 60
+        let c = DateUtil.cal.dateComponents([.hour, .minute], from: d)
+        let m = Double((c.hour ?? 0) * 60 + (c.minute ?? 0))
+        return CGFloat((min(max(m, from), to) - from) / (to - from)) * w
+    }
     var body: some View {
         GeometryReader { g in
-            let from = 8.0 * 60, to = 23.0 * 60
-            func x(_ d: Date) -> CGFloat {
-                let c = DateUtil.cal.dateComponents([.hour, .minute], from: d)
-                let m = Double((c.hour ?? 0) * 60 + (c.minute ?? 0))
-                return CGFloat((min(max(m, from), to) - from) / (to - from)) * g.size.width
-            }
+            let x = { (d: Date) -> CGFloat in Self.pos(d, g.size.width) }
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.08))
                 ForEach(items, id: \.self) { i in
