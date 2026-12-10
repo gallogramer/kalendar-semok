@@ -224,14 +224,14 @@ struct LockRectView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "camera.fill")
                     if live {
-                        Text("идёт, ещё ") + Text(n.end, style: .relative)
+                        Text("ещё ") + Text(timerInterval: now...max(now, n.end), countsDown: true)
                     } else if n.start.timeIntervalSince(now) < 20 * 3600 {
-                        Text("через ") + Text(n.start, style: .relative)
+                        Text("через ") + Text(timerInterval: now...max(now, n.start), countsDown: true)
                     } else {
                         Text(DateUtil.fmt("EEEEEE d MMM, HH:mm", n.start))
                     }
                 }
-                .font(.headline)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
                 Text(n.title).font(.subheadline).lineLimit(1)
                 Text([WStyle.hm(n.start) + "–" + WStyle.hm(n.end), n.place].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -250,15 +250,17 @@ struct LockCircleView: View {
     var body: some View {
         if let n = snap.next, n.start.timeIntervalSince(now) < 12 * 3600 {
             let live = now >= n.start
-            let span = live ? n.start...n.end : now.addingTimeInterval(-60)...n.start
-            ProgressView(timerInterval: span, countsDown: !live) {
+            // кольцо: до начала — сколько осталось из 12 часов, во время — сколько прошло
+            let frac = live ? now.timeIntervalSince(n.start) / max(1, n.end.timeIntervalSince(n.start))
+                            : 1 - n.start.timeIntervalSince(now) / (12 * 3600)
+            Gauge(value: min(max(frac, 0), 1)) {
                 Image(systemName: "camera.fill")
             } currentValueLabel: {
                 Text(timerInterval: now...max(now, live ? n.end : n.start), countsDown: true)
                     .font(.system(size: 11).monospacedDigit())
                     .minimumScaleFactor(0.5)
             }
-            .progressViewStyle(.circular)
+            .gaugeStyle(.accessoryCircular)
         } else if let n = snap.next {
             VStack(spacing: 0) {
                 Image(systemName: "camera.fill").font(.caption)
