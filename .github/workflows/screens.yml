@@ -47,6 +47,9 @@ jobs:
             xcrun simctl terminate $U ru.slava.semki || true
             sleep 1
           done
+          xcrun simctl launch $U ru.slava.semki -demo YES -startTab 2 -openEditor YES -AppleLanguages "(ru)" -AppleLocale ru_RU
+          sleep 8
+          xcrun simctl io $U screenshot shots/editor.png
           ls -la shots
       - uses: actions/upload-artifact@v4
         with:

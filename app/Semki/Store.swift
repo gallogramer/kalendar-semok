@@ -194,6 +194,7 @@ final class Store: ObservableObject {
     // MARK: — напоминания (локальные, без серверов Эпл)
 
     func requestNotifications() async {
+        if demo { return }
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
     }
 

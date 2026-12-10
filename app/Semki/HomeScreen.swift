@@ -35,6 +35,12 @@ struct HomeScreen: View {
             }
             .sheet(item: $edit) { t in ShootEditor(target: t).environmentObject(store) }
             .onChange(of: month) { _, d in Task { await store.refresh(around: d) } }
+            .onAppear {
+                // для снимков экрана: -openEditor YES открывает карточку съёмки
+                if UserDefaults.standard.bool(forKey: "openEditor"), let s = store.shoots.first(where: { $0.id == 3 }) {
+                    edit = EditTarget(shoot: s, date: s.day)
+                }
+            }
         }
     }
 
