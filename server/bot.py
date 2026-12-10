@@ -765,6 +765,23 @@ async def reminders(bot: Bot):
                     if timedelta(0) <= start - n <= timedelta(hours=2):
                         await bot.send_message(owner, "⏰ Скоро съёмка\n\n" + card(s), parse_mode="HTML")
                         db.mark_reminded(s["id"])
+                # подпись приложения на айфоне: за сутки и за 3 часа до конца
+                until = db.get("resign_until")
+                if until:
+                    from datetime import datetime
+                    exp = datetime.fromisoformat(until).astimezone(sch.TZ)
+                    left = exp - n
+                    warned = db.get("resign_warned", [])
+                    for tag, lim in (("day", timedelta(hours=24)), ("3h", timedelta(hours=3))):
+                        if tag not in warned and timedelta(0) < left <= lim:
+                            await bot.send_message(
+                                owner,
+                                f"📲 Приложение «Съёмки» перестанет открываться {sch.human_date(exp.date())} "
+                                f"в {exp:%H:%M}. Подключи айфон проводом к компьютеру и напиши Claude «переустанови Съёмки» — "
+                                f"данные и виджеты сохранятся.")
+                            warned.append(tag)
+                            db.put("resign_warned", warned)
+                            break
                 # вечером — что завтра
                 key = ("eve", n.date())
                 if n.hour == 21 and key not in sent_digest:

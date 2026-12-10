@@ -21,16 +21,23 @@ enum SharedBox {
         return cands.first { fm.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil } ?? cands[0]
     }()
 
-    /// Группы из профиля подписи внутри пакета.
-    static func profileGroups(_ bundle: URL) -> [String] {
+    /// Профиль подписи внутри пакета (его кладёт программа установки).
+    static func profile(_ bundle: URL) -> [String: Any]? {
         guard let raw = try? Data(contentsOf: bundle.appendingPathComponent("embedded.mobileprovision")),
               let a = raw.range(of: Data("<?xml".utf8)),
-              let b = raw.range(of: Data("</plist>".utf8), in: a.lowerBound..<raw.endIndex),
-              let pl = try? PropertyListSerialization.propertyList(from: raw[a.lowerBound..<b.upperBound], format: nil)
-                as? [String: Any],
-              let ent = pl["Entitlements"] as? [String: Any] else { return [] }
-        return (ent["com.apple.security.application-groups"] as? [String]) ?? []
+              let b = raw.range(of: Data("</plist>".utf8), in: a.lowerBound..<raw.endIndex) else { return nil }
+        return try? PropertyListSerialization.propertyList(from: raw[a.lowerBound..<b.upperBound], format: nil)
+            as? [String: Any]
     }
+
+    /// Группы из профиля подписи.
+    static func profileGroups(_ bundle: URL) -> [String] {
+        let ent = profile(bundle)?["Entitlements"] as? [String: Any]
+        return (ent?["com.apple.security.application-groups"] as? [String]) ?? []
+    }
+
+    /// До какого момента действует подпись (бесплатная учётная запись — 7 дней).
+    static var signedUntil: Date? { profile(Bundle.main.bundleURL)?["ExpirationDate"] as? Date }
 
     /// Для экрана настроек: видит ли приложение общую папку.
     static var status: String {

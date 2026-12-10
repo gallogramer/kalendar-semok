@@ -152,6 +152,19 @@ def put_gear(g: GearPark):
     return {"items": db.get("gear_park")}
 
 
+class Resign(BaseModel):
+    expires: str            # ISO-время, до которого действует подпись приложения на айфоне
+
+
+@app.put("/api/resign", dependencies=[Depends(auth)])
+def put_resign(r: Resign):
+    """Приложение сообщает, когда истекает его подпись — бот напомнит переустановить за день."""
+    if db.get("resign_until") != r.expires:
+        db.put("resign_until", r.expires)
+        db.put("resign_warned", [])
+    return {"ok": True}
+
+
 @app.get("/api/schedule", dependencies=[Depends(auth)])
 def get_schedule():
     return {"bells": db.get("bells"), "week": db.get("week")}

@@ -105,6 +105,7 @@ final class Store: ObservableObject {
             error = nil
             saveCache(data)
             await scheduleReminders()
+            await reportSignature()
             await LiveShoot.sync(shoots, pairsOn: { [weak self] d in self?.pairs(on: d) ?? [] })
         } catch {
             self.error = error.localizedDescription
@@ -134,6 +135,17 @@ final class Store: ObservableObject {
             await refresh()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// Сообщаем серверу, когда истекает подпись, — бот напомнит переустановить за сутки.
+    private func reportSignature() async {
+        guard let until = SharedBox.signedUntil else { return }
+        let s = ISO8601DateFormatter().string(from: until)
+        guard UserDefaults.standard.string(forKey: "reportedSign") != s,
+              let body = try? JSONEncoder().encode(["expires": s]) else { return }
+        if (try? await request("/api/resign", method: "PUT", body: body)) != nil {
+            UserDefaults.standard.set(s, forKey: "reportedSign")
         }
     }
 
