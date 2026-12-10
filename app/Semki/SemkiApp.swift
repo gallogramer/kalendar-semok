@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct SemkiApp: App {
@@ -9,6 +10,7 @@ struct SemkiApp: App {
         // для снимков экрана: -demoLook N выбирает цвет фона
         if let v = UserDefaults.standard.string(forKey: "demoLook"), let i = Int(v) {
             UserDefaults.standard.set(i, forKey: "look")
+            SharedBox.defaults?.set(i, forKey: "look")
         }
         // для снимков экрана: -demoPhoto YES кладёт на фон пробную картинку
         if UserDefaults.standard.bool(forKey: "demoPhoto") {
@@ -90,7 +92,11 @@ struct RootView: View {
         .tint(Theme.accent)
         .fontWeight(.light)
         .preferredColorScheme(.dark)
-        .onAppear { showSetup = !store.configured }
+        .onAppear {
+            showSetup = !store.configured
+            shareLook()
+        }
+        .onChange(of: look) { _, _ in shareLook() }
         .onOpenURL { url in
             switch url.host {
             case "new":
@@ -109,19 +115,16 @@ struct RootView: View {
     }
 }
 
+extension RootView {
+    /// виджеты берут тот же цвет, что и приложение
+    func shareLook() {
+        SharedBox.defaults?.set(look, forKey: "look")
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
 enum Theme {
-    static let looks: [Look] = [
-        Look(name: "Мята", accent: Color(red: 0.62, green: 0.93, blue: 0.70), glow: Color(red: 0.20, green: 0.62, blue: 0.55),
-             deep: Color(red: 0.05, green: 0.35, blue: 0.30), base: Color(red: 0.01, green: 0.04, blue: 0.04)),
-        Look(name: "Океан", accent: Color(red: 0.55, green: 0.80, blue: 1.00), glow: Color(red: 0.16, green: 0.42, blue: 0.80),
-             deep: Color(red: 0.05, green: 0.16, blue: 0.42), base: Color(red: 0.01, green: 0.02, blue: 0.06)),
-        Look(name: "Закат", accent: Color(red: 1.00, green: 0.72, blue: 0.45), glow: Color(red: 0.85, green: 0.38, blue: 0.20),
-             deep: Color(red: 0.42, green: 0.10, blue: 0.12), base: Color(red: 0.05, green: 0.02, blue: 0.02)),
-        Look(name: "Сирень", accent: Color(red: 0.82, green: 0.72, blue: 1.00), glow: Color(red: 0.50, green: 0.32, blue: 0.85),
-             deep: Color(red: 0.24, green: 0.10, blue: 0.40), base: Color(red: 0.03, green: 0.02, blue: 0.06)),
-        Look(name: "Графит", accent: Color(red: 0.88, green: 0.88, blue: 0.90), glow: Color(red: 0.38, green: 0.40, blue: 0.44),
-             deep: Color(red: 0.16, green: 0.17, blue: 0.19), base: Color(red: 0.02, green: 0.02, blue: 0.03)),
-    ]
+    static var looks: [Look] { Looks.all }
     /// при своём фото акцент мятный
     static var look: Look {
         let i = Prefs.int("look", 0)

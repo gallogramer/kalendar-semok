@@ -35,15 +35,6 @@ enum PhotoBackground {
     }
 }
 
-/// Цвет фона: основа, свечение бликов и акцент кнопок.
-struct Look {
-    let name: String
-    let accent: Color
-    let glow: Color
-    let deep: Color
-    let base: Color
-}
-
 struct SettingsScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav

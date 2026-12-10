@@ -3,7 +3,8 @@ import WidgetKit
 
 /// Виды виджетов. Лежат в общей папке, чтобы приложение могло показать их для снимков экрана.
 enum WStyle {
-    static let mint = Color(red: 0.62, green: 0.93, blue: 0.70)
+    /// акцент выбранного цвета (имя осталось от мятного)
+    static var mint: Color { Looks.current.accent }
     static let amber = Color(red: 0.90, green: 0.64, blue: 0.22)
     static let pair = Color(white: 0.55)
     static let palette: [Color] = [
@@ -18,12 +19,11 @@ enum WStyle {
         return palette[h % palette.count]
     }
     static var background: some View {
-        ZStack {
-            Color(red: 0.02, green: 0.07, blue: 0.07)
-            RadialGradient(colors: [Color(red: 0.20, green: 0.62, blue: 0.55).opacity(0.55), .clear],
-                           center: .topTrailing, startRadius: 0, endRadius: 220)
-            RadialGradient(colors: [Color(red: 0.05, green: 0.35, blue: 0.30).opacity(0.6), .clear],
-                           center: .bottomLeading, startRadius: 0, endRadius: 200)
+        let l = Looks.current
+        return ZStack {
+            l.base
+            RadialGradient(colors: [l.glow.opacity(0.6), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
+            RadialGradient(colors: [l.deep.opacity(0.65), .clear], center: .bottomLeading, startRadius: 0, endRadius: 200)
         }
     }
     static func hm(_ d: Date) -> String { DateUtil.fmt("HH:mm", d) }
@@ -142,7 +142,10 @@ struct DayView: View {
         if snap.empty { NoData() } else {
             VStack(alignment: .leading, spacing: large ? 10 : 7) {
                 Text(snap.dayTitle).font(.subheadline.weight(.semibold))
-                DayStrip(items: snap.today, now: now).frame(height: large ? 26 : 20)
+                VStack(spacing: 3) {
+                    DayStrip(items: snap.today, now: now).frame(height: large ? 26 : 18)
+                    DayHours().frame(height: 11)
+                }
                 let list = large ? snap.today : snap.today.filter { !$0.isPair || snap.today.count <= 3 }
                 let rows = Array(list.prefix(large ? 8 : 2))
                 if rows.isEmpty {
@@ -207,6 +210,22 @@ struct DayStrip: View {
                 if DateUtil.isToday(now) {
                     Rectangle().fill(.white).frame(width: 1.5, height: g.size.height + 4).offset(x: x(now))
                 }
+            }
+        }
+    }
+}
+
+/// Подписи часов под полоской дня.
+struct DayHours: View {
+    var body: some View {
+        GeometryReader { g in
+            ForEach([8, 12, 16, 20], id: \.self) { h in
+                let x = CGFloat(Double(h * 60 - 8 * 60) / Double(15 * 60)) * g.size.width
+                Text("\(h)")
+                    .font(.system(size: 9, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .position(x: max(5, x), y: g.size.height / 2)
             }
         }
     }
