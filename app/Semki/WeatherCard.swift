@@ -33,7 +33,7 @@ struct WeatherCard: View {
                     if let lo = w.lo, let hi = w.hi {
                         Text("мин \(deg(lo))   макс \(deg(hi))").font(.system(size: 12))
                     }
-                    Text(details).font(.system(size: 10)).opacity(0.85).padding(.top, 3)
+                    Text(details).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.6).opacity(0.85).padding(.top, 3)
                 }
                 .multilineTextAlignment(.center)
                 .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
