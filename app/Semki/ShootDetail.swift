@@ -191,12 +191,12 @@ struct WeatherGallery: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.fixed(180), spacing: 12), GridItem(.fixed(180))], spacing: 12) {
+            VStack(spacing: 16) {
                 ForEach(Array(Self.samples.enumerated()), id: \.offset) { _, w in
-                    WeatherCard(w: w).frame(width: 360).fixedSize(horizontal: false, vertical: true)
-                        .scaleEffect(0.5).frame(width: 180, height: 235)
+                    WeatherCard(w: w)
                 }
             }
+            .padding(.horizontal, 18)
             .padding(.top, 60)
         }
         .background(Theme.background)

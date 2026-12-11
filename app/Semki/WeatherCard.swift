@@ -7,54 +7,81 @@ struct WeatherCard: View {
 
     private var kind: String { w.kind ?? "cloud" }
     private var night: Bool { w.day == false }
+    private var photo: String {
+        if night && (kind == "sun" || kind == "partly") { return "night" }
+        return kind == "drizzle" ? "rain" : kind
+    }
 
     var body: some View {
-        // всё стекло: карточка и окно со значком — Liquid Glass, лишь лёгкий оттенок погоды
-        GlassEffectContainer(spacing: 12) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 14) {
-                    WeatherIcon(kind: kind, night: night)
-                        .scaleEffect(0.62)
-                        .frame(width: 132, height: 132)
-                        .clipShape(.rect(cornerRadius: 22))
-                        .glassEffect(.clear.tint(Sky.tint(kind, night).opacity(0.10)), in: .rect(cornerRadius: 22))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("На улице · \(w.hour)")
-                            .font(.caption.weight(.semibold)).opacity(0.75)
-                        Text(deg(w.temp))
-                            .font(.system(size: 64, weight: .ultraLight))
-                            .monospacedDigit()
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
-                        Text(w.word.prefix(1).uppercased() + w.word.dropFirst())
-                            .font(.headline)
-                        if let lo = w.lo, let hi = w.hi {
-                            Text("мин \(deg(lo))   макс \(deg(hi))")
-                                .font(.subheadline.monospacedDigit()).opacity(0.8)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
+        // как на референсах: фото погоды, по центру матовая стеклянная карточка с окошком значка
+        GeometryReader { g in
+            let W = g.size.width, H = g.size.height
+            let cw = min(W * 0.44, 190)
+            ZStack {
+                Text(w.word.uppercased())
+                    .font(.system(size: 22, weight: .bold))
+                    .position(x: W / 2, y: H * 0.11)
+                card(cw)
+                    .position(x: W / 2, y: H * 0.46)
+                Text("Погода на съёмке")
+                    .font(.system(size: 22, weight: .bold))
+                    .position(x: W / 2, y: H * 0.81)
                 Text(details)
-                    .font(.caption)
-                    .opacity(0.7)
-                    .padding(.leading, 4)
+                    .font(.system(size: 12))
+                    .multilineTextAlignment(.center)
+                    .opacity(0.9)
+                    .frame(width: W - 48)
+                    .position(x: W / 2, y: H * 0.91)
             }
-            .padding(10)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear.tint(Sky.tint(kind, night).opacity(0.12)), in: .rect(cornerRadius: 28))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.18), radius: 4)
+            .frame(width: W, height: H)
+            .background {
+                Image(uiImage: UIImage(named: "wx_\(photo).jpg") ?? UIImage())
+                    .resizable().scaledToFill()
+                    .frame(width: W, height: H).clipped()
+            }
         }
-        .foregroundStyle(.white)
+        .aspectRatio(0.75, contentMode: .fit)
+        .clipShape(.rect(cornerRadius: 28))
+    }
+
+    private func card(_ cw: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                WeatherIcon(kind: kind, night: night)
+                    .scaleEffect(cw / 250)
+                    .frame(width: cw - 10, height: cw * 0.82)
+                Text("На улице")
+                    .font(.system(size: 14, weight: .bold))
+                    .padding(.leading, 16).padding(.top, 14)
+            }
+            .frame(width: cw - 10, height: cw * 0.82)
+            .glassEffect(.regular.tint(.black.opacity(0.35)), in: .rect(cornerRadius: 26))
+            .padding(5)
+
+            Text(deg(w.temp))
+                .font(.system(size: cw * 0.36, weight: .ultraLight))
+                .monospacedDigit()
+                .padding(.top, cw * 0.1)
+            Spacer(minLength: 0)
+            if let lo = w.lo, let hi = w.hi {
+                Text("мин \(deg(lo))   макс \(deg(hi))")
+                    .font(.system(size: 14))
+                    .padding(.bottom, cw * 0.1)
+            }
+        }
+        .frame(width: cw, height: cw * 1.62)
+        .glassEffect(.regular.tint(.white.opacity(0.06)), in: .rect(cornerRadius: 32))
     }
 
     private var details: String {
-        var p = ["ощущается \(deg(w.feels))", "ветер \(w.wind) м/с"]
+        var p = ["на \(w.hour)", "ощущается \(deg(w.feels))", "ветер \(w.wind) м/с"]
         if let r = w.rain, r > 0 { p.append("осадки \(r)%") }
         return p.joined(separator: " · ")
     }
 
-    private func deg(_ t: Int) -> String { t > 0 ? "+\(t)°" : "\(t)°" }
+    private func deg(_ t: Int) -> String { "\(t)°" }
 }
 
 /// Небо под погоду: градиент и размытые облака.
