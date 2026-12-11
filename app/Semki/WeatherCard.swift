@@ -9,51 +9,42 @@ struct WeatherCard: View {
     private var night: Bool { w.day == false }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // окно со значком
-            ZStack(alignment: .topLeading) {
-                WeatherIcon(kind: kind, night: night)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text("На улице · \(w.hour)")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(16)
-            }
-            .frame(height: 170)
-            .glassEffect(.clear.tint(.black.opacity(0.10)), in: .rect(cornerRadius: 26))
-            .padding(6)
-
-            Text(deg(w.temp))
-                .font(.system(size: 84, weight: .ultraLight))
-                .monospacedDigit()
-                .padding(.top, 14)
-            Text(w.word.prefix(1).uppercased() + w.word.dropFirst())
-                .font(.headline)
-                .opacity(0.9)
-
-            if let lo = w.lo, let hi = w.hi {
-                HStack(spacing: 18) {
-                    Text("мин \(deg(lo))")
-                    Text("макс \(deg(hi))")
+        // всё стекло: карточка и окно со значком — Liquid Glass, лишь лёгкий оттенок погоды
+        GlassEffectContainer(spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    WeatherIcon(kind: kind, night: night)
+                        .scaleEffect(0.72)
+                        .frame(width: 132, height: 132)
+                        .glassEffect(.clear.tint(Sky.tint(kind, night).opacity(0.10)), in: .rect(cornerRadius: 22))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("На улице · \(w.hour)")
+                            .font(.caption.weight(.semibold)).opacity(0.75)
+                        Text(deg(w.temp))
+                            .font(.system(size: 64, weight: .ultraLight))
+                            .monospacedDigit()
+                            .minimumScaleFactor(0.6)
+                            .lineLimit(1)
+                        Text(w.word.prefix(1).uppercased() + w.word.dropFirst())
+                            .font(.headline)
+                        if let lo = w.lo, let hi = w.hi {
+                            Text("мин \(deg(lo))   макс \(deg(hi))")
+                                .font(.subheadline.monospacedDigit()).opacity(0.8)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
-                .font(.subheadline.monospacedDigit())
-                .opacity(0.85)
-                .padding(.top, 10)
+                Text(details)
+                    .font(.caption)
+                    .opacity(0.7)
+                    .padding(.leading, 4)
             }
-
-            Text(details)
-                .font(.caption)
-                .multilineTextAlignment(.center)
-                .opacity(0.75)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-                .padding(.bottom, 20)
+            .padding(10)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.clear.tint(Sky.tint(kind, night).opacity(0.12)), in: .rect(cornerRadius: 28))
         }
         .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
-        .frame(maxWidth: .infinity)
-        .background { Sky(kind: kind, night: night) }
-        .clipShape(.rect(cornerRadius: 32))
-        .overlay(RoundedRectangle(cornerRadius: 32).stroke(.white.opacity(0.28), lineWidth: 1))
     }
 
     private var details: String {
@@ -67,6 +58,11 @@ struct WeatherCard: View {
 
 /// Небо под погоду: градиент и размытые облака.
 private struct Sky: View {
+    /// один цвет-оттенок погоды для стекла
+    static func tint(_ kind: String, _ night: Bool) -> Color {
+        Sky(kind: kind, night: night).colors[0]
+    }
+
     let kind: String
     let night: Bool
 
