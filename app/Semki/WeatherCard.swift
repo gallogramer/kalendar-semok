@@ -49,24 +49,29 @@ struct WeatherCard: View {
     /// широкая стеклянная карточка без отдельного окна под значком
     private func card(W: CGFloat, cw: CGFloat, ch: CGFloat) -> some View {
         let icon = W * iconShare * 1.4
-        return ZStack(alignment: .topLeading) {
-            Text("На улице")
-                .font(.system(size: max(W * 0.02, 9), weight: .bold))
-                .padding(.leading, W * 0.034).padding(.top, W * 0.03)
+        return ZStack {
             WeatherIcon(kind: kind, night: night, size: icon)
                 .shadow(color: .black.opacity(0.3), radius: 10, y: 8)
-                .position(x: cw * 0.25, y: ch * 0.56)
-            Text(deg(w.temp))
-                .font(.system(size: W * 0.125, weight: .thin))
-                .monospacedDigit()
-                .frame(width: cw * 0.48)
-                .position(x: cw * 0.72, y: ch * 0.42)
-            if let lo = w.lo, let hi = w.hi {
-                Text("мин \(deg(lo))   макс \(deg(hi))")
-                    .font(.system(size: max(W * 0.02, 9)))
-                    .frame(width: cw * 0.48)
-                    .position(x: cw * 0.72, y: ch * 0.80)
+                .position(x: cw * 0.25, y: ch * 0.5)
+            // правая колонка: всё по центру и по горизонтали, и по вертикали
+            VStack(spacing: 0) {
+                Text("На улице")
+                    .font(.system(size: max(W * 0.02, 9), weight: .bold))
+                    .opacity(0.85)
+                Text(deg(w.temp))
+                    .font(.system(size: W * 0.125, weight: .thin))
+                    .monospacedDigit()
+                    .padding(.leading, W * 0.02)      // знак градуса не сдвигает цифру с центра
+                    .padding(.top, W * 0.008)
+                    .padding(.bottom, W * 0.012)
+                if let lo = w.lo, let hi = w.hi {
+                    Text("мин \(deg(lo))   макс \(deg(hi))")
+                        .font(.system(size: max(W * 0.02, 9)))
+                }
             }
+            .multilineTextAlignment(.center)
+            .frame(width: cw * 0.50)
+            .position(x: cw * 0.71, y: ch * 0.5)
         }
         .frame(width: cw, height: ch)
         .glassEffect(.clear.tint(.white.opacity(0.04)), in: .rect(cornerRadius: W * 0.05))
