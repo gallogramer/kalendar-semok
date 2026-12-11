@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 import bot
 import db
+import weather
 import ics
 import schedule as sch
 
@@ -70,6 +71,8 @@ class ShootIn(BaseModel):
     edit_date: str | None = None
     edit_start: str | None = None
     edit_end: str | None = None
+    venue: str = ""
+    grp: str = ""
 
 
 class ShootPatch(BaseModel):
@@ -87,6 +90,8 @@ class ShootPatch(BaseModel):
     edit_date: str | None = None
     edit_start: str | None = None
     edit_end: str | None = None
+    venue: str | None = None
+    grp: str | None = None
 
 
 class GearPark(BaseModel):
@@ -110,8 +115,56 @@ def calendar(start: str = Query(alias="from"), end: str = Query(alias="to")):
     if (b - a).days > 400:
         raise HTTPException(400, "слишком длинный период")
     days = {d.isoformat(): sch.pairs_for(d) for d in sch.date_range(a, b)}
-    return {"shoots": db.list_touching(start, end), "pairs": days,
-            "bells": db.get("bells"), "week": db.get("week"), "gear_park": db.get("gear_park", db.DEFAULT_GEAR)}
+    shoots = db.list_touching(start, end)
+    return {"shoots": shoots, "pairs": days,
+            "bells": db.get("bells"), "week": db.get("week"), "gear_park": db.get("gear_park", db.DEFAULT_GEAR),
+            "kinds": db.get("kinds", db.DEFAULT_KINDS), "weather": weather.for_shoots(shoots),
+            "groups": db.get("groups", [])}
+
+
+class Group(BaseModel):
+    name: str
+    color: str = ""
+
+
+class Groups(BaseModel):
+    items: list[Group]
+
+
+@app.put("/api/groups", dependencies=[Depends(auth)])
+def put_groups(g: Groups):
+    """Группы съёмок (заказчики) и их цвета — общий список бота и приложения."""
+    seen, items = set(), []
+    for x in g.items:
+        n = x.name.strip()[:40]
+        if n and n.lower() not in seen:
+            seen.add(n.lower())
+            items.append({"name": n, "color": x.color.strip()[:9]})
+    db.put("groups", items[:60])
+    return {"items": items}
+
+
+@app.get("/api/weather", dependencies=[Depends(auth)])
+def get_weather(day: str, start: str | None = None, place: str = ""):
+    """Прогноз для редактора: ещё не сохранённая уличная съёмка."""
+    return {"weather": weather.forecast(day, start or None, place)}
+
+
+@app.get("/api/kinds", dependencies=[Depends(auth)])
+def get_kinds():
+    return {"items": db.get("kinds", db.DEFAULT_KINDS)}
+
+
+@app.put("/api/kinds", dependencies=[Depends(auth)])
+def put_kinds(g: GearPark):
+    seen, items = set(), []
+    for x in g.items:
+        x = x.strip()[:30]
+        if x and x.lower() not in seen:
+            seen.add(x.lower())
+            items.append(x)
+    db.put("kinds", items[:40] or db.DEFAULT_KINDS)
+    return {"items": db.get("kinds")}
 
 
 @app.post("/api/shoots", dependencies=[Depends(auth)])

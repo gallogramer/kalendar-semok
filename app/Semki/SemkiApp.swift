@@ -69,6 +69,7 @@ struct RootView: View {
     @StateObject private var nav = Nav()
     @State private var showSetup = false
     @AppStorage("look") private var look = 0
+    @AppStorage("customHSB") private var customHSB = Looks.defaultHSB
 
     var body: some View {
         TabView(selection: $nav.tab) {
@@ -98,6 +99,7 @@ struct RootView: View {
             shareLook()
         }
         .onChange(of: look) { _, _ in shareLook() }
+        .onChange(of: customHSB) { _, _ in shareLook() }
         .onOpenURL { url in
             switch url.host {
             case "new":
@@ -128,6 +130,7 @@ extension RootView {
     /// виджеты берут тот же цвет, что и приложение
     func shareLook() {
         SharedBox.defaults?.set(look, forKey: "look")
+        SharedBox.defaults?.set(UserDefaults.standard.string(forKey: "customHSB") ?? Looks.defaultHSB, forKey: "customHSB")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -136,8 +139,7 @@ enum Theme {
     static var looks: [Look] { Looks.all }
     /// при своём фото акцент мятный
     static var look: Look {
-        let i = Prefs.int("look", 0)
-        return looks[(0..<looks.count).contains(i) ? i : 0]
+        Looks.look(Prefs.int("look", 0), hsb: Prefs.d.string(forKey: "customHSB") ?? Looks.defaultHSB)
     }
     /// акцент кнопок — по выбранному фону
     static var accent: Color { look.accent }
@@ -157,7 +159,13 @@ enum Theme {
         Color(red: 0.95, green: 0.90, blue: 0.60),
     ]
 
+    /// цвета групп — обновляет Store после каждой загрузки
+    static var groupColors: [String: String] = [:]
+
+    /// Цвет съёмки: свой цвет → цвет её группы → по типу съёмки.
     static func color(for s: Shoot) -> Color {
+        if let h = s.color, let c = Color(hex: h) { return c }
+        if let g = s.grp, !g.isEmpty, let h = groupColors[g], let c = Color(hex: h) { return c }
         let key = s.kind.isEmpty ? s.title : s.kind.lowercased()
         var h = 0
         for u in key.unicodeScalars { h = (h &* 31 &+ Int(u.value)) & 0x7fffffff }
@@ -170,6 +178,7 @@ enum Theme {
 /// Тёмный фон с мятно-бирюзовыми световыми бликами «крестом», медленно дышит.
 struct LightLeakBackground: View {
     @AppStorage("look") private var lookIndex = 0
+    @AppStorage("customHSB") private var customHSB = Looks.defaultHSB
     @AppStorage("still") private var still = false
     @AppStorage("glowLevel") private var glowLevel = 1.0
     @AppStorage("photoStamp") private var photoStamp = 0.0
@@ -195,7 +204,7 @@ struct LightLeakBackground: View {
     }
 
     @ViewBuilder private var leaks: some View {
-        let l = Theme.looks[(0..<Theme.looks.count).contains(lookIndex) ? lookIndex : 0]
+        let l = Looks.look(lookIndex, hsb: customHSB)
         let k = min(max(glowLevel, 0.2), 1.4)
         TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate

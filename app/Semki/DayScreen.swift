@@ -233,6 +233,7 @@ struct ShootCard: View {
     let shoot: Shoot
     var compact: Bool
     var conflicts: [Pair]
+    @EnvironmentObject var store: Store
 
     var body: some View {
         let c = Theme.color(for: shoot)
@@ -255,6 +256,14 @@ struct ShootCard: View {
                               systemImage: "flag.checkered")
                             .font(.caption.weight(.medium)).foregroundStyle(Theme.due).lineLimit(1)
                     }
+                }
+                if let w = store.weather(for: shoot) {
+                    Text(w.text).font(.caption.weight(.medium)).lineLimit(1)
+                } else if shoot.venue == "in" {
+                    Label("в помещении", systemImage: "house").font(.caption2).foregroundStyle(.secondary)
+                }
+                if let g = shoot.grp, !g.isEmpty {
+                    Label(g, systemImage: "folder.fill").font(.caption2.weight(.medium)).foregroundStyle(c)
                 }
                 if !shoot.gear.isEmpty {
                     Label(shoot.gear.joined(separator: " · "), systemImage: "bag").font(.caption2).foregroundStyle(.secondary).lineLimit(2)

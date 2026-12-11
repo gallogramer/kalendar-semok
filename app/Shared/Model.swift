@@ -16,12 +16,15 @@ struct Shoot: Codable, Identifiable, Hashable {
     var editDate: String? = nil      // день монтажа
     var editStart: String? = nil     // 11:00
     var editEnd: String? = nil
+    var venue: String? = nil         // "in" помещение, "out" улица
+    var grp: String? = nil           // группа (например, заказчик)
 
     enum CodingKeys: String, CodingKey {
-        case id, date, start, end, title, kind, place, client, gear, note, color, deadline
+        case id, date, start, end, title, kind, place, client, gear, note, color, deadline, venue, grp
         case editDate = "edit_date", editStart = "edit_start", editEnd = "edit_end"
     }
 
+    var outdoor: Bool { venue == "out" }
     var day: Date { DateUtil.day(date) }
     var editStartMin: Int? { editStart.flatMap(DateUtil.minutes) }
     var editEndMin: Int? {
@@ -56,9 +59,11 @@ struct ShootDraft: Codable {
     var editDate: String? = nil
     var editStart: String? = nil
     var editEnd: String? = nil
+    var venue: String = ""
+    var grp: String = ""
 
     enum CodingKeys: String, CodingKey {
-        case date, start, end, title, kind, place, client, gear, note, color, deadline
+        case date, start, end, title, kind, place, client, gear, note, color, deadline, venue, grp
         case editDate = "edit_date", editStart = "edit_start", editEnd = "edit_end"
     }
 
@@ -79,6 +84,8 @@ struct ShootDraft: Codable {
         try c.encode(editDate, forKey: .editDate)
         try c.encode(editStart, forKey: .editStart)
         try c.encode(editEnd, forKey: .editEnd)
+        try c.encode(venue, forKey: .venue)
+        try c.encode(grp, forKey: .grp)
     }
 }
 
@@ -96,7 +103,33 @@ struct CalendarResponse: Codable {
     var bells: [[String]]
     var week: [String: [Int]]
     var gear_park: [String]? = nil
+    var kinds: [String]? = nil
+    var weather: [String: Weather]? = nil
+    var groups: [ShootGroup]? = nil
 }
+
+/// Группа съёмок (например, один заказчик) со своим цветом.
+struct ShootGroup: Codable, Hashable, Identifiable {
+    var name: String
+    var color: String = ""
+    var id: String { name }
+}
+
+struct GroupsBody: Codable { var items: [ShootGroup] }
+
+/// Мини-прогноз на начало уличной съёмки (считает сервер).
+struct Weather: Codable, Hashable {
+    var icon: String
+    var word: String
+    var temp: Int
+    var feels: Int
+    var wind: Int
+    var rain: Int?
+    var hour: String
+    var text: String
+}
+
+struct WeatherBody: Codable { var weather: Weather? }
 
 struct GearBody: Codable { var items: [String] }
 
@@ -163,5 +196,7 @@ enum DateUtil {
     }
 }
 
-let shootKinds = ["Портрет", "Репортаж", "Клип", "Интервью", "Свадьба", "Предметка", "Видео", "Контент", "Мероприятие"]
+let shootKinds = ["Портрет", "Репортаж", "Свадьба", "Love story", "Семейная", "Предметка",
+                  "Клип", "Интервью", "Контент", "Мероприятие", "Бэкстейдж", "Другое"]
+let defaultKinds = shootKinds
 let gearPresets = ["35 мм", "50 мм", "85 мм", "24–70", "70–200", "Свет", "Софтбокс", "Стаб", "Петлички", "Рекордер", "Дрон", "Штатив", "Доп. акб", "Карты"]

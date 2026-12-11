@@ -11,13 +11,17 @@ from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton as B,
                            KeyboardButton, Message, ReplyKeyboardMarkup)
 
 import db
+import weather
 import schedule as sch
 
 router = Router()
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 
-KINDS = ["Портрет", "Репортаж", "Свадьба", "Love story", "Семейная", "Предметка",
-         "Клип", "Интервью", "Контент", "Мероприятие", "Бэкстейдж", "Другое"]
+def kinds() -> list[str]:
+    """Типы съёмок — общий список с приложением (Настройки → Типы съёмок)."""
+    return db.get("kinds", db.DEFAULT_KINDS) or db.DEFAULT_KINDS
+
+
 def gear_park() -> list[str]:
     """Техника Славы — общий список с приложением (Настройки → Моя техника)."""
     return db.get("gear_park", db.DEFAULT_GEAR) or db.DEFAULT_GEAR
@@ -65,10 +69,19 @@ def card(s: dict, with_id=True) -> str:
         lines.append(f"🗓 {when}")
     if s.get("kind") and s["kind"] != (s.get("title") or make_title(s)):
         lines.append(f"🎬 {s['kind']}")
-    if s.get("place"):
-        lines.append(f"📍 {s['place']}")
+    if s.get("place") or s.get("venue"):
+        where = s.get("place") or ""
+        v = {"in": "в помещении", "out": "на улице"}.get(s.get("venue") or "")
+        lines.append(("🏠 " if s.get("venue") == "in" else "🌳 " if s.get("venue") == "out" else "📍 ")
+                     + ", ".join(x for x in (where, v) if x))
+    if s.get("venue") == "out" and s.get("date"):
+        w = weather.forecast(s["date"], s.get("start"), s.get("place", ""))
+        if w:
+            lines.append(f"🌦 Погода на {w['hour']}: {w['text']}")
     if s.get("client"):
         lines.append(f"👤 {s['client']}")
+    if s.get("grp"):
+        lines.append(f"🗂 Группа: {s['grp']}")
     if s.get("gear"):
         lines.append("🎒 " + ", ".join(s["gear"]))
     if s.get("note"):
@@ -304,9 +317,14 @@ def kb_time(st):
             [B(text=("✅ " if i in have else "") + f"{i} пара", callback_data=f"w:p:{i}")
              for i in range(1, len(bells) + 1)][3:]]
     # 2) снимаю ровно на паре — время пары целиком
-    rows.append([B(text=f"📷 на {i} паре", callback_data=f"w:tp:{i}") for i in range(1, len(bells) + 1)][:3])
-    if len(bells) > 3:
-        rows.append([B(text=f"📷 на {i} паре", callback_data=f"w:tp:{i}") for i in range(4, len(bells) + 1)])
+    # можно отметить несколько пар подряд — время станет от начала первой до конца последней
+    tps = set(st.get("tps") or [])
+    pb = [B(text=("✅ " if i in tps else "📷 ") + f"на {i} паре", callback_data=f"w:tp:{i}") for i in range(1, len(bells) + 1)]
+    rows.append(pb[:3])
+    if len(pb) > 3:
+        rows.append(pb[3:])
+    if tps:
+        rows.append([B(text=f"➡️ Дальше · {st['d'].get('start')}–{st['d'].get('end')}", callback_data="w:tpd:1")])
     # 3) быстрые кнопки от пар
     quick = []
     for k, p in enumerate(pairs):
@@ -340,7 +358,7 @@ def kb_dur(st):
 
 def kb_kind(st):
     cur = st["d"].get("kind")
-    btns = [B(text=("✓ " if k == cur else "") + k, callback_data=f"w:k:{i}") for i, k in enumerate(KINDS)]
+    btns = [B(text=("✓ " if k == cur else "") + k, callback_data=f"w:k:{i}") for i, k in enumerate(kinds())]
     rows = _rows(btns, 3) + [[B(text="Пропустить", callback_data="w:k:-")]]
     return InlineKeyboardMarkup(inline_keyboard=rows + _nav(st))
 
@@ -443,6 +461,26 @@ def kb_edit_dur(st):
     return InlineKeyboardMarkup(inline_keyboard=_rows(btns, 4) + [[B(text="‹ Назад", callback_data="w:s:final")]])
 
 
+def groups() -> list[dict]:
+    return db.get("groups", []) or []
+
+
+def add_group(name: str):
+    gs = groups()
+    if name and not any(g["name"].lower() == name.lower() for g in gs):
+        gs.append({"name": name[:40], "color": ""})
+        db.put("groups", gs[:60])
+
+
+def kb_grp(st):
+    cur = st["d"].get("grp") or ""
+    btns = [B(text=("✓ " if g["name"] == cur else "") + g["name"], callback_data=f"w:gp:{i}") for i, g in enumerate(groups())]
+    rows = _rows(btns, 2) + [[B(text="✏️ Новая группа", callback_data="w:f:grp"),
+                             B(text=("✓ " if not cur else "") + "Без группы", callback_data="w:gp:-")],
+                            [B(text="‹ Назад", callback_data="w:s:final")]]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 def kb_final(st):
     rows = [
         [B(text="🗓 Дата", callback_data="w:s:date"), B(text="⏰ Время", callback_data="w:s:time"),
@@ -451,7 +489,12 @@ def kb_final(st):
          B(text="📝 Комментарий", callback_data="w:f:note")],
         [B(text="📍 Место", callback_data="w:f:place"), B(text="👤 Клиент", callback_data="w:f:client"),
          B(text="🏷 Название", callback_data="w:f:title")],
-        [B(text="🔴 Дедлайн", callback_data="w:s:deadline"), B(text="✂️ Монтаж", callback_data="w:s:eday")],
+        [B(text=("✓ " if st["d"].get("venue") == "in" else "") + "🏠 Помещение",
+           callback_data="w:v:" + ("-" if st["d"].get("venue") == "in" else "in")),
+         B(text=("✓ " if st["d"].get("venue") == "out" else "") + "🌳 Улица",
+           callback_data="w:v:" + ("-" if st["d"].get("venue") == "out" else "out"))],
+        [B(text="🔴 Дедлайн", callback_data="w:s:deadline"), B(text="✂️ Монтаж", callback_data="w:s:eday"),
+         B(text="🗂 Группа", callback_data="w:s:grp")],
         [B(text="✅ Сохранить", callback_data="w:save"), B(text="✖️ Отмена", callback_data="w:drop")],
     ]
     if st.get("edit_id"):
@@ -461,7 +504,7 @@ def kb_final(st):
 
 PROMPTS = {
     "date": "Какой день?",
-    "time": "Во сколько начало?",
+    "time": "Во сколько начало? Снимаешь на парах — отметь их «📷», можно несколько подряд.",
     "dur": "Сколько по времени?",
     "kind": "Что за съёмка?",
     "gear": "Что взять? Нажимай всё нужное, потом «Готово».",
@@ -471,6 +514,7 @@ PROMPTS = {
     "eday": "В какой день монтаж?",
     "etime": "Во сколько садишься монтировать? 🎓 — на паре или на съёмке.",
     "edur": "Сколько часов на монтаж?",
+    "grp": "В какую группу? Группа — например, один заказчик: у его съёмок общий цвет в приложении.",
 }
 FIELD_ASK = {
     "note": "Напиши комментарий одним сообщением.",
@@ -478,6 +522,7 @@ FIELD_ASK = {
     "client": "Напиши, с кем съёмка.",
     "title": "Напиши название съёмки.",
     "gear": "Напиши, что ещё взять (через запятую).",
+    "grp": "Напиши название новой группы (например, имя заказчика).",
 }
 ORDER = ["date", "time", "dur", "kind", "gear", "note", "final"]
 
@@ -488,7 +533,7 @@ def view(st, month=None):
           "kind": lambda: kb_kind(st), "gear": lambda: kb_gear(st), "note": lambda: kb_note(st),
           "final": lambda: kb_final(st), "deadline": lambda: kb_deadline(st, month),
           "eday": lambda: kb_edit_day(st, month), "etime": lambda: kb_edit_time(st),
-          "edur": lambda: kb_edit_dur(st)}[step]()
+          "edur": lambda: kb_edit_dur(st), "grp": lambda: kb_grp(st)}[step]()
     d = dict(st["d"])
     if step == "time" and d.get("date"):
         pairs = sch.pairs_for(date.fromisoformat(d["date"]))
@@ -612,18 +657,31 @@ async def cb_wizard(c: CallbackQuery):
             if old and not st["chain"]:  # при переносе длительность сохраняется
                 d["end"] = sch.from_min(min(sch.to_min(arg) + old, 23 * 60 + 59))
         next_step(st, "time")
-    elif act == "tp":  # съёмка на N паре: начало и конец пары
-        s_, e_ = db.get("bells", db.DEFAULT_BELLS)[int(arg) - 1]
-        d["start"], d["end"] = s_, e_
+    elif act == "tp":  # съёмка на парах: отмечаем одну или несколько, время — от первой до последней
+        bells = db.get("bells", db.DEFAULT_BELLS)
+        tps = set(st.get("tps") or []) ^ {int(arg)}
+        st["tps"] = sorted(tps)
+        if tps:
+            d["start"] = bells[min(tps) - 1][0]
+            d["end"] = bells[max(tps) - 1][1]
+    elif act == "tpd":  # пары выбраны — дальше, длительность уже понятна
+        st.pop("tps", None)
         next_step(st, "time")
-        if st["step"] == "dur":  # длительность уже понятна
+        if st["step"] == "dur":
             next_step(st, "dur")
+    elif act == "gp":  # группа съёмок
+        gs = groups()
+        d["grp"] = "" if arg == "-" or int(arg) >= len(gs) else gs[int(arg)]["name"]
+        st["step"] = "final"
+    elif act == "v":  # где снимаем: помещение / улица / не важно
+        d["venue"] = "" if arg == "-" else arg
     elif act == "u":
         mins = int(arg)
         d["end"] = sch.from_min(min(sch.to_min(d["start"]) + mins, 23 * 60 + 59)) if mins and d.get("start") else None
         next_step(st, "dur")
     elif act == "k":
-        d["kind"] = "" if arg == "-" else KINDS[int(arg)]
+        ks = kinds()
+        d["kind"] = "" if arg == "-" or int(arg) >= len(ks) else ks[int(arg)]
         next_step(st, "kind")
     elif act == "g":
         park = gear_park()
@@ -713,6 +771,10 @@ async def on_text(m: Message):
             st["d"]["gear"] += [g.strip() for g in text.replace(";", ",").split(",") if g.strip()]
         else:
             st["d"][field] = text.strip()[:1500]
+        if field == "grp":
+            st["d"]["grp"] = text.strip()[:40]
+            add_group(st["d"]["grp"])
+            st["step"] = "final"
         if field == "note" and st["chain"]:
             st["step"], st["chain"] = "final", False
         return await show(m.bot, chat, st)

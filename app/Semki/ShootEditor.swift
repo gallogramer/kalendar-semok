@@ -12,6 +12,12 @@ struct ShootEditor: View {
     @State private var end = Date()
     @State private var kind = ""
     @State private var place = ""
+    @State private var venue = ""
+    @State private var grp = ""
+    @State private var newGroup = ""
+    @State private var colorHex = ""      // "" — цвет группы или типа
+    @State private var forecast: Weather?
+    @State private var forecastLoading = false
     @State private var client = ""
     @State private var gear: [String] = []
     @State private var newGear = ""
@@ -42,8 +48,8 @@ struct ShootEditor: View {
                             HStack {
                                 ForEach(Array(store.bells.enumerated()), id: \.offset) { i, b in
                                     if b.count == 2, let a = DateUtil.minutes(b[0]), let e = DateUtil.minutes(b[1]) {
-                                        let on = minutes(start) == a && minutes(end) == e
-                                        Button { start = time(a); end = time(e) } label: {
+                                        let on = chosenPairs.contains(i)
+                                        Button { togglePair(i) } label: {
                                             VStack(spacing: 1) {
                                                 Text("\(i + 1) пара").font(.caption.weight(.semibold))
                                                 Text("\(b[0])–\(b[1])").font(.caption2.monospacedDigit())
@@ -55,7 +61,7 @@ struct ShootEditor: View {
                                 }
                             }
                         }
-                        Text("Снимаешь во время пары — нажми её, время подставится целиком")
+                        Text("Снимаешь на парах — отметь одну или несколько, время станет от начала первой до конца последней")
                             .font(.caption2).foregroundStyle(.secondary)
                         DatePicker("Начало", selection: $start, displayedComponents: .hourAndMinute)
                         DatePicker("Конец", selection: $end, displayedComponents: .hourAndMinute)
@@ -85,14 +91,91 @@ struct ShootEditor: View {
                     }
                 }
                 Section("Тип съёмки") {
-                    ChipFlow(items: shootKinds, selected: kind.isEmpty ? [] : [kind]) { k in
+                    ChipFlow(items: store.kinds + (kind.isEmpty || store.kinds.contains(kind) ? [] : [kind]),
+                             selected: kind.isEmpty ? [] : [kind]) { k in
                         kind = (kind == k) ? "" : k
                     }
                     TextField("свой тип", text: $kind)
+                    let k = kind.trimmingCharacters(in: .whitespaces)
+                    if !k.isEmpty && !store.kinds.contains(where: { $0.lowercased() == k.lowercased() }) {
+                        Button { Task { await store.saveKinds(store.kinds + [k]) } } label: {
+                            Label("Запомнить «\(k)» в моих типах", systemImage: "plus.circle")
+                        }
+                    }
                 }
                 Section("Где и с кем") {
                     TextField("Место", text: $place)
+                    Picker("Где снимаем", selection: $venue.animation()) {
+                        Text("Не важно").tag("")
+                        Label("Помещение", systemImage: "house").tag("in")
+                        Label("Улица", systemImage: "tree").tag("out")
+                    }
+                    .pickerStyle(.segmented)
+                    if venue == "out" {
+                        HStack(spacing: 10) {
+                            if let w = forecast {
+                                Text(w.icon).font(.title2)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Погода на \(w.hour)").font(.caption).foregroundStyle(.secondary)
+                                    Text(w.text.dropFirst(w.icon.count + 1)).font(.callout)
+                                }
+                            } else if forecastLoading {
+                                ProgressView()
+                                Text("Смотрю прогноз…").font(.callout).foregroundStyle(.secondary)
+                            } else {
+                                Image(systemName: "cloud.sun").foregroundStyle(.secondary)
+                                Text("Прогноз появится за 2 недели до съёмки").font(.callout).foregroundStyle(.secondary)
+                            }
+                        }
+                        .task(id: forecastKey) { await loadForecast() }
+                    }
                     TextField("Заказчик / с кем", text: $client)
+                }
+                Section {
+                    // группа
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(store.groups) { g in
+                                Button {
+                                    withAnimation(.snappy) { grp = grp == g.name ? "" : g.name }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Circle().fill(Color(hex: g.color) ?? .gray).frame(width: 10, height: 10)
+                                        Text(g.name)
+                                    }
+                                }
+                                .buttonStyle(.glass)
+                                .tint(grp == g.name ? Theme.accent : nil)
+                            }
+                        }
+                    }
+                    HStack {
+                        TextField("новая группа — например, заказчик", text: $newGroup).onSubmit(addGroup)
+                        Button("Создать", action: addGroup).disabled(newGroup.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    // цвет
+                    HStack(spacing: 10) {
+                        Button { colorHex = "" } label: {
+                            Text("Авто").font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10).frame(height: 30)
+                                .background(.white.opacity(colorHex.isEmpty ? 0.25 : 0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        ForEach(Self.swatches, id: \.self) { h in
+                            Circle().fill(Color(hex: h) ?? .gray).frame(width: 28, height: 28)
+                                .overlay(Circle().stroke(.white, lineWidth: colorHex == h ? 2 : 0).padding(-3))
+                                .onTapGesture { colorHex = h }
+                        }
+                        ColorPicker("", selection: Binding(get: { Color(hex: colorHex) ?? previewColor },
+                                                           set: { colorHex = $0.hex }), supportsOpacity: false)
+                            .labelsHidden()
+                    }
+                    .sensoryFeedback(.selection, trigger: colorHex)
+                } header: {
+                    Text("Группа и цвет")
+                } footer: {
+                    Text(colorHex.isEmpty ? (grp.isEmpty ? "Цвет — по типу съёмки." : "Цвет — как у группы «\(grp)».")
+                                          : "Свой цвет этой съёмки. «Авто» — вернуть цвет группы или типа.")
                 }
                 Section("Что взять") {
                     ChipFlow(items: store.gearPark + gear.filter { !store.gearPark.contains($0) }, selected: gear) { g in
@@ -187,6 +270,66 @@ struct ShootEditor: View {
         .presentationDetents([.large])
     }
 
+    /// Пары, которые целиком покрывает выбранное время (начало первой … конец последней).
+    private var chosenPairs: Set<Int> {
+        let a = minutes(start), b = minutes(end)
+        var out = Set<Int>()
+        for (i, bl) in store.bells.enumerated() {
+            if bl.count == 2, let s = DateUtil.minutes(bl[0]), let e = DateUtil.minutes(bl[1]), s >= a, e <= b { out.insert(i) }
+        }
+        // время должно ровно совпадать с краями отмеченных пар
+        let starts = out.compactMap { DateUtil.minutes(store.bells[$0][0]) }
+        let ends = out.compactMap { DateUtil.minutes(store.bells[$0][1]) }
+        guard starts.min() == a, ends.max() == b else { return [] }
+        return out
+    }
+
+    private func togglePair(_ i: Int) {
+        var set = chosenPairs
+        if set.contains(i) { set.remove(i) } else { set.insert(i) }
+        guard !set.isEmpty else { return }
+        // промежуточные пары включаются сами: снимаешь со 2-й по 4-ю — значит и на 3-й
+        let lo = set.min()!, hi = set.max()!
+        if let a = DateUtil.minutes(store.bells[lo][0]), let e = DateUtil.minutes(store.bells[hi][1]) {
+            withAnimation(.snappy) { start = time(a); end = time(e) }
+        }
+    }
+
+    static let swatches = ["#9EEDB3", "#5DADEC", "#FF9F43", "#C3B1FF", "#FF7B7B", "#F4E285"]
+
+    /// каким цветом съёмка будет, если цвет не задан сам
+    private var previewColor: Color {
+        if !grp.isEmpty, let h = store.groups.first(where: { $0.name == grp })?.color, let c = Color(hex: h) { return c }
+        return Theme.color(for: Shoot(id: 0, date: DateUtil.key(day), title: title, kind: kind, place: "", client: "",
+                                      gear: [], note: "", color: nil))
+    }
+
+    private func addGroup() {
+        let n = newGroup.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return }
+        if !store.groups.contains(where: { $0.name.lowercased() == n.lowercased() }) {
+            let used = Set(store.groups.map(\.color))
+            let col = Self.swatches.first { !used.contains($0) } ?? Self.swatches[store.groups.count % Self.swatches.count]
+            Task { await store.saveGroups(store.groups + [ShootGroup(name: n, color: col)]) }
+        }
+        grp = store.groups.first(where: { $0.name.lowercased() == n.lowercased() })?.name ?? n
+        newGroup = ""
+    }
+
+    private var forecastKey: String {
+        "\(DateUtil.key(day))|\(hasTime ? DateUtil.hhmm(minutes(start)) : "")|\(place)"
+    }
+
+    private func loadForecast() async {
+        try? await Task.sleep(for: .milliseconds(500))  // не дёргать сервер на каждую букву места
+        if Task.isCancelled { return }
+        forecastLoading = true
+        let w = await store.forecast(day: day, start: hasTime ? DateUtil.hhmm(minutes(start)) : nil, place: place)
+        if Task.isCancelled { return }
+        forecast = w
+        forecastLoading = false
+    }
+
     private var conflicts: [Pair] {
         let a = minutes(start), b = max(minutes(end), a + 15)
         return store.pairs(on: day).filter { a < $0.endMin && $0.startMin < b }
@@ -219,7 +362,8 @@ struct ShootEditor: View {
     private func load() {
         store.error = nil
         if let s = target.shoot {
-            title = s.title; day = s.day; kind = s.kind; place = s.place
+            title = s.title; day = s.day; kind = s.kind; place = s.place; venue = s.venue ?? ""
+            grp = s.grp ?? ""; colorHex = (s.color.flatMap { Color(hex: $0) } != nil) ? (s.color ?? "") : ""
             client = s.client; gear = s.gear; note = s.note
             if let d = s.deadline { hasDeadline = true; deadline = DateUtil.day(d) }
             if let e = s.editDate {
@@ -264,6 +408,9 @@ struct ShootEditor: View {
             end: hasTime ? DateUtil.hhmm(b) : nil,
             title: title.trimmingCharacters(in: .whitespaces),
             kind: kind, place: place, client: client, gear: gear, note: note)
+        draft.venue = venue
+        draft.grp = grp
+        draft.color = colorHex
         if hasDeadline { draft.deadline = DateUtil.key(deadline) }
         if hasEdit {
             draft.editDate = DateUtil.key(editDay)

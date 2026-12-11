@@ -18,6 +18,9 @@ DEFAULT_BELLS = [
 ]
 # По каким дням какие пары: ключ — день недели 1..7 (пн..вс), значение — номера пар.
 # Парк техники по умолчанию — Слава правит его в настройках приложения
+# типы съёмок — общий список бота и приложения, Слава правит его в настройках
+DEFAULT_KINDS = ["Портрет", "Репортаж", "Свадьба", "Love story", "Семейная", "Предметка",
+                 "Клип", "Интервью", "Контент", "Мероприятие", "Бэкстейдж", "Другое"]
 DEFAULT_GEAR = ["Вторая камера", "24–70", "35 мм", "50 мм", "85 мм", "70–200", "Свет", "Стаб",
                 "Штатив", "Петлички", "Рекордер", "Дрон", "Отражатель", "Фон"]
 DEFAULT_WEEK = {"1": [], "2": [], "3": [], "4": [], "5": [], "6": [], "7": []}
@@ -40,6 +43,8 @@ CREATE TABLE IF NOT EXISTS shoots (
     edit_date TEXT,                -- день монтажа
     edit_start TEXT,               -- 11:00
     edit_end TEXT,                 -- 15:00
+    venue TEXT DEFAULT '',         -- '' не указано, 'in' помещение, 'out' улица
+    grp TEXT DEFAULT '',           -- группа съёмок (например, один заказчик)
     reminded INTEGER DEFAULT 0,
     created TEXT DEFAULT (datetime('now')),
     updated TEXT DEFAULT (datetime('now'))
@@ -49,10 +54,10 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 FIELDS = ["date", "start", "end", "title", "kind", "place", "client", "gear", "note", "source", "color",
-          "deadline", "edit_date", "edit_start", "edit_end"]
+          "deadline", "edit_date", "edit_start", "edit_end", "venue", "grp"]
 NULLABLE = ("start", "end", "deadline", "edit_date", "edit_start", "edit_end")
 # поля, добавленные после первого запуска: старой базе докидываем столбцы
-LATE_COLUMNS = ["deadline", "edit_date", "edit_start", "edit_end"]
+LATE_COLUMNS = ["deadline", "edit_date", "edit_start", "edit_end", "venue", "grp"]
 
 
 @contextmanager
@@ -72,7 +77,7 @@ def init():
         have = {r["name"] for r in c.execute("PRAGMA table_info(shoots)")}
         for col in LATE_COLUMNS:
             if col not in have:
-                c.execute(f"ALTER TABLE shoots ADD COLUMN {col} TEXT")
+                c.execute(f"ALTER TABLE shoots ADD COLUMN {col} TEXT" + (" DEFAULT ''" if col in ("venue", "grp") else ""))
     if get("api_token") is None:
         put("api_token", secrets.token_urlsafe(24))
     if get("bells") is None:
@@ -81,6 +86,8 @@ def init():
         put("week", DEFAULT_WEEK)
     if get("gear_park") is None:
         put("gear_park", DEFAULT_GEAR)
+    if get("kinds") is None:
+        put("kinds", DEFAULT_KINDS)
 
 
 def get(key, default=None):

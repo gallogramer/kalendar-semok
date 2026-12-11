@@ -36,10 +36,66 @@ enum PhotoBackground {
     }
 }
 
+/// Три ползунка как в системном выборе цвета: оттенок, насыщенность, яркость.
+/// Дорожки раскрашены — сразу видно, куда тянуть.
+struct ColorSliders: View {
+    @Binding var hsb: String
+
+    var body: some View {
+        let (h, s, b) = Looks.hsb(hsb)
+        VStack(alignment: .leading, spacing: 14) {
+            row("Оттенок", value: h, colors: stride(from: 0.0, through: 1.0, by: 1 / 12).map { Color(hue: $0, saturation: 0.9, brightness: 0.95) }) {
+                hsb = Self.str($0, s, b)
+            }
+            row("Насыщенность", value: s, colors: [Color(hue: h, saturation: 0, brightness: max(b, 0.3)),
+                                                    Color(hue: h, saturation: 1, brightness: max(b, 0.3))]) {
+                hsb = Self.str(h, $0, b)
+            }
+            row("Яркость", value: b, colors: [Color(hue: h, saturation: s, brightness: 0.1),
+                                               Color(hue: h, saturation: s, brightness: 1)]) {
+                hsb = Self.str(h, s, $0)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    static func str(_ h: Double, _ s: Double, _ b: Double) -> String {
+        String(format: "%.3f,%.3f,%.3f", h, s, b)
+    }
+
+    private func row(_ title: String, value: Double, colors: [Color], set: @escaping (Double) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.subheadline)
+                Spacer()
+                Text("\(Int((value * 100).rounded()))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            GeometryReader { g in
+                let w = g.size.width, knob: CGFloat = 26
+                ZStack(alignment: .leading) {
+                    Capsule().fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 30)
+                        .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
+                    Circle().fill(.white)
+                        .frame(width: knob, height: knob)
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        .offset(x: 2 + (w - knob - 4) * value)
+                }
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    set(min(max((v.location.x - knob / 2) / max(w - knob, 1), 0), 1))
+                })
+            }
+            .frame(height: 30)
+        }
+    }
+}
+
 struct SettingsScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
     @AppStorage("look") private var look = 0
+    @AppStorage("customHSB") private var customHSB = Looks.defaultHSB
     @AppStorage("still") private var still = false
     @AppStorage("glowLevel") private var glowLevel = 1.0
     @AppStorage("photoStamp") private var photoStamp = 0.0
@@ -98,6 +154,41 @@ struct SettingsScreen: View {
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
 
+                        NavigationLink(value: "groups") {
+                            HStack(spacing: 14) {
+                                Image(systemName: "folder.fill").font(.title2).foregroundStyle(Theme.accent)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Группы съёмок").font(.headline)
+                                    Text(store.groups.isEmpty ? "Например, по заказчику — у группы свой цвет"
+                                                              : store.groups.prefix(6).map(\.name).joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .padding(16)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+
+                        NavigationLink(value: "kinds") {
+                            HStack(spacing: 14) {
+                                Image(systemName: "film.stack").font(.title2).foregroundStyle(Theme.accent)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Типы съёмок").font(.headline)
+                                    Text(store.kinds.prefix(6).joined(separator: " · ") + (store.kinds.count > 6 ? " …" : ""))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .padding(16)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+
                         card("Фон") {
                             HStack(spacing: 0) {
                                 ForEach(Array(Theme.looks.enumerated()), id: \.offset) { i, l in
@@ -114,6 +205,24 @@ struct SettingsScreen: View {
                                     .contentShape(.rect)
                                     .onTapGesture { withAnimation { look = i } }
                                 }
+                                // свой цвет — любой оттенок ползунками
+                                let c = Looks.custom(customHSB)
+                                VStack(spacing: 6) {
+                                    Circle()
+                                        .fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
+                                        .overlay(Circle().fill(RadialGradient(colors: [c.accent, c.glow, c.base], center: .topTrailing,
+                                                                              startRadius: 2, endRadius: 30)).padding(5))
+                                        .frame(width: 44, height: 44)
+                                        .overlay(Circle().stroke(.white, lineWidth: look == Looks.customIndex ? 2 : 0).padding(-4))
+                                    Text("Свой").font(.caption2)
+                                        .foregroundStyle(look == Looks.customIndex ? .primary : .secondary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .contentShape(.rect)
+                                .onTapGesture { withAnimation { look = Looks.customIndex } }
+                            }
+                            if look == Looks.customIndex {
+                                ColorSliders(hsb: $customHSB)
                             }
                             .sensoryFeedback(.selection, trigger: look) { _, _ in haptics }
 
@@ -223,7 +332,7 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Настройки")
             .navigationDestination(for: String.self) { v in
-                if v == "gear" { GearScreen() } else { ScheduleScreen() }
+                if v == "gear" { GearScreen() } else if v == "kinds" { GearScreen(kinds: true) } else if v == "groups" { GroupsScreen() } else { ScheduleScreen() }
             }
             .sheet(isPresented: $showSetup) { SetupView().environmentObject(store) }
             .onChange(of: pick) { _, item in
@@ -243,6 +352,8 @@ struct SettingsScreen: View {
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "openPairs") && path.isEmpty { path = ["pairs"] }
                 if UserDefaults.standard.bool(forKey: "openGear") && path.isEmpty { path = ["gear"] }
+                if UserDefaults.standard.bool(forKey: "openKinds") && path.isEmpty { path = ["kinds"] }
+                if UserDefaults.standard.bool(forKey: "openGroups") && path.isEmpty { path = ["groups"] }
             }
         }
     }
@@ -277,7 +388,9 @@ struct SettingsScreen: View {
 
 
 /// Парк техники: что вообще есть, из этого выбирается «что взять» на съёмку. Общий список с ботом.
+/// Список, который Слава правит сам: техника или типы съёмок (общие с ботом).
 struct GearScreen: View {
+    var kinds = false
     @EnvironmentObject var store: Store
     @State private var items: [String] = []
     @State private var newItem = ""
@@ -286,28 +399,30 @@ struct GearScreen: View {
         List {
             Section {
                 HStack {
-                    TextField("Добавить: камера, объектив, свет…", text: $newItem).onSubmit(add)
+                    TextField(kinds ? "Добавить: подкаст, рилс, каталог…" : "Добавить: камера, объектив, свет…", text: $newItem)
+                        .onSubmit(add)
                     Button(action: add) { Image(systemName: "plus.circle.fill").font(.title2) }
                         .disabled(newItem.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {
-                Text("Из этого списка выбираешь «что взять» в карточке съёмки и в боте. Порядок — перетаскиванием, удалить — смахни влево.")
+                Text(kinds ? "Эти типы показываются плашками в карточке съёмки и кнопками в боте. Порядок — перетаскиванием, удалить — смахни влево."
+                           : "Из этого списка выбираешь «что взять» в карточке съёмки и в боте. Порядок — перетаскиванием, удалить — смахни влево.")
             }
-            Section("Моя техника · \(items.count)") {
+            Section((kinds ? "Мои типы · " : "Моя техника · ") + "\(items.count)") {
                 ForEach(items, id: \.self) { Text($0) }
                     .onDelete { items.remove(atOffsets: $0); push() }
                     .onMove { items.move(fromOffsets: $0, toOffset: $1); push() }
             }
             Section {
-                Button("Вернуть стандартный список") { items = gearPresets; push() }
+                Button("Вернуть стандартный список") { items = kinds ? defaultKinds : gearPresets; push() }
                     .foregroundStyle(.secondary)
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .navigationTitle("Моя техника")
+        .navigationTitle(kinds ? "Типы съёмок" : "Моя техника")
         .toolbar { EditButton() }
-        .onAppear { items = store.gearPark }
+        .onAppear { items = kinds ? store.kinds : store.gearPark }
     }
 
     private func add() {
@@ -316,5 +431,75 @@ struct GearScreen: View {
         items.append(g); newItem = ""; push()
     }
 
-    private func push() { Task { await store.saveGear(items) } }
+    private func push() { Task { kinds ? await store.saveKinds(items) : await store.saveGear(items) } }
+}
+
+
+/// Группы съёмок: название, общий цвет и все съёмки группы.
+struct GroupsScreen: View {
+    @EnvironmentObject var store: Store
+    @State private var items: [ShootGroup] = []
+    @State private var newName = ""
+    @State private var edit: EditTarget?
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    TextField("Новая группа — например, имя заказчика", text: $newName).onSubmit(add)
+                    Button(action: add) { Image(systemName: "plus.circle.fill").font(.title2) }
+                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text("У всех съёмок группы общий цвет (если у съёмки не задан свой). Группу выбираешь в карточке съёмки или в боте.")
+            }
+            ForEach($items) { $g in
+                Section {
+                    ColorPicker("Цвет группы", selection: Binding(get: { Color(hex: g.color) ?? .gray },
+                                                                  set: { g.color = $0.hex; push() }), supportsOpacity: false)
+                    let ss = store.shoots(inGroup: g.name)
+                    if ss.isEmpty {
+                        Text("Пока нет съёмок").foregroundStyle(.secondary).font(.callout)
+                    }
+                    ForEach(ss) { s in
+                        Button { edit = EditTarget(shoot: s, date: s.day) } label: {
+                            HStack {
+                                Circle().fill(Theme.color(for: s)).frame(width: 8, height: 8)
+                                Text(s.title).lineLimit(1)
+                                Spacer()
+                                Text(DateUtil.fmt("d MMM", s.day) + (s.start.map { " · \($0)" } ?? ""))
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button("Удалить группу", role: .destructive) {
+                        items.removeAll { $0.name == g.name }; push()
+                    }
+                    .font(.callout)
+                } header: {
+                    HStack {
+                        Circle().fill(Color(hex: g.color) ?? .gray).frame(width: 10, height: 10)
+                        Text(g.name)
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle("Группы съёмок")
+        .sheet(item: $edit) { t in ShootEditor(target: t).environmentObject(store) }
+        .onAppear { items = store.groups }
+    }
+
+    private func add() {
+        let n = newName.trimmingCharacters(in: .whitespaces)
+        newName = ""
+        guard !n.isEmpty, !items.contains(where: { $0.name.lowercased() == n.lowercased() }) else { return }
+        let used = Set(items.map(\.color))
+        let col = ShootEditor.swatches.first { !used.contains($0) } ?? ShootEditor.swatches[items.count % ShootEditor.swatches.count]
+        items.append(ShootGroup(name: n, color: col)); push()
+    }
+
+    private func push() { let v = items; Task { await store.saveGroups(v) } }
 }

@@ -14,6 +14,11 @@ final class Store: ObservableObject {
     @Published var week: [String: [Int]] = [:]
     /// Своя техника (Настройки → Моя техника), общая с ботом.
     @Published var gearPark: [String] = gearPresets
+    @Published var kinds: [String] = shootKinds
+    @Published var weather: [String: Weather] = [:]
+    @Published var groups: [ShootGroup] = [] {
+        didSet { Theme.groupColors = Dictionary(groups.map { ($0.name, $0.color) }, uniquingKeysWith: { a, _ in a }) }
+    }
     @Published var loading = false
     @Published var error: String?
     @Published var lastSync: Date?
@@ -55,7 +60,14 @@ final class Store: ObservableObject {
         let sm = soon < 22 * 60 ? soon : 10 * 60
         shoots.append(Shoot(id: 7, date: k(soonDay), start: DateUtil.hhmm(sm), end: DateUtil.hhmm(sm + 120),
                             title: "Love story · Катя и Миша", kind: "Love story", place: "Нескучный сад",
-                            client: "Катя и Миша", gear: ["50 мм", "85 мм", "Отражатель"], note: "", color: nil))
+                            client: "Катя и Миша", gear: ["50 мм", "85 мм", "Отражатель"], note: "", color: nil, venue: "out"))
+        shoots[0].venue = "out"
+        shoots[2].grp = "Хаски"; shoots[3].grp = "ВМ"
+        groups = [ShootGroup(name: "Хаски", color: "#FF9F43"), ShootGroup(name: "ВМ", color: "#5DADEC")]
+        weather = ["1": Weather(icon: "🌨", word: "снег", temp: -6, feels: -11, wind: 4, rain: 60, hour: "19:00",
+                                text: "🌨 -6° (ощущ. -11°) · снег · осадки 60%"),
+                   "7": Weather(icon: "☁️", word: "пасмурно", temp: -4, feels: -8, wind: 3, rain: 10, hour: DateUtil.hhmm(sm),
+                                text: "☁️ -4° (ощущ. -8°) · пасмурно")]
         week = ["1": [1, 2, 3], "2": [2, 3, 4], "3": [1, 2], "4": [3, 4, 5], "5": [1, 2, 4], "6": [], "7": []]
         lastSync = Date()
         Task { await LiveShoot.sync(shoots, pairsOn: { [weak self] d in self?.pairs(on: d) ?? [] }) }
@@ -123,6 +135,9 @@ final class Store: ObservableObject {
             bells = r.bells
             week = r.week
             if let g = r.gear_park, !g.isEmpty { gearPark = g }
+            if let k = r.kinds, !k.isEmpty { kinds = k }
+            weather = r.weather ?? [:]
+            groups = r.groups ?? []
             lastSync = Date()
             error = nil
             saveCache(data)
@@ -170,6 +185,45 @@ final class Store: ObservableObject {
             UserDefaults.standard.set(s, forKey: "reportedSign")
         }
     }
+
+    func saveGroups(_ items: [ShootGroup]) async {
+        groups = items
+        guard !demo else { return }
+        do {
+            _ = try await request("/api/groups", method: "PUT", body: try JSONEncoder().encode(GroupsBody(items: items)))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Съёмки группы — для экрана группы.
+    func shoots(inGroup g: String) -> [Shoot] {
+        shoots.filter { $0.grp == g }.sorted { ($0.date, $0.start ?? "") < ($1.date, $1.start ?? "") }
+    }
+
+    func saveKinds(_ items: [String]) async {
+        kinds = items
+        guard !demo else { return }
+        do {
+            _ = try await request("/api/kinds", method: "PUT", body: try JSONEncoder().encode(GearBody(items: items)))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Прогноз для ещё не сохранённой уличной съёмки (в редакторе).
+    func forecast(day: Date, start: String?, place: String) async -> Weather? {
+        if demo { return Weather(icon: "🌨", word: "снег", temp: -6, feels: -11, wind: 4, rain: 60, hour: start ?? "12:00",
+                                 text: "🌨 -6° (ощущ. -11°) · снег · осадки 60%") }
+        var q = URLComponents()
+        q.queryItems = [URLQueryItem(name: "day", value: DateUtil.key(day)), URLQueryItem(name: "place", value: place)]
+        if let start { q.queryItems?.append(URLQueryItem(name: "start", value: start)) }
+        guard let data = try? await request("/api/weather?" + (q.percentEncodedQuery ?? "")),
+              let r = try? JSONDecoder().decode(WeatherBody.self, from: data) else { return nil }
+        return r.weather
+    }
+
+    func weather(for s: Shoot) -> Weather? { s.outdoor ? weather[String(s.id)] : nil }
 
     func saveGear(_ items: [String]) async {
         gearPark = items
@@ -267,6 +321,9 @@ final class Store: ObservableObject {
               let r = try? JSONDecoder().decode(CalendarResponse.self, from: data) else { return }
         shoots = r.shoots; pairs = r.pairs; bells = r.bells; week = r.week
         if let g = r.gear_park, !g.isEmpty { gearPark = g }
+        if let k = r.kinds, !k.isEmpty { kinds = k }
+        weather = r.weather ?? [:]
+        groups = r.groups ?? []
     }
 
     // MARK: — напоминания (локальные, без серверов Эпл)
