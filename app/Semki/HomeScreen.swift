@@ -13,7 +13,6 @@ struct HomeScreen: View {
                 Theme.background
                 ScrollView {
                     VStack(spacing: 18) {
-                        Greeting()
                         StatusPanel()
                         MonthCard(month: $month, selected: $nav.selected)
                         dayList
@@ -170,57 +169,6 @@ struct AppointmentCard: View {
 }
 
 /// Верхняя панель как в первом референсе: плашка-статус и крупный тонкий таймер.
-/// Приветствие Славе — новое при каждом входе в приложение.
-struct Greeting: View {
-    @Environment(\.scenePhase) private var phase
-    @State private var text = ""
-
-    static func variants(hour: Int) -> [String] {
-        let byTime: [String]
-        switch hour {
-        case 5..<12: byTime = ["Доброе утро, Слава ☀️", "Утро, Слава. Кофе и в кадр ☕️", "С добрым утром, Слава!"]
-        case 12..<18: byTime = ["Добрый день, Слава", "Хорошего дня, Слава 🎬", "Слава, день в самом разгаре"]
-        case 18..<23: byTime = ["Добрый вечер, Слава 🌙", "Вечер, Слава. Самый мягкий свет", "Слава, вечерний режим включён"]
-        default: byTime = ["Доброй ночи, Слава 🌌", "Слава, ночью лучшие идеи", "Не спится, Слава?"]
-        }
-        return byTime + [
-            "Привет, Слава!",
-            "Здорово, Слава 👋",
-            "Слава, рад тебя видеть",
-            "С возвращением, Слава",
-            "Слава, что снимаем? 📷",
-            "Йо, Слава!",
-            "Мотор, Слава! 🎥",
-            "Слава, кадр ждёт",
-            "Хэй, Слава ✌️",
-            "Слава, свет выставлен",
-            "Салют, Слава!",
-            "Слава в эфире ✨",
-        ]
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 30, weight: .semibold, design: .rounded))
-            .lineLimit(2)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 4)
-            .contentTransition(.opacity)
-            .onAppear { if text.isEmpty { pick() } }
-            .onChange(of: phase) { _, p in if p == .active { withAnimation(.easeInOut) { pick() } } }
-    }
-
-    /// случайный вариант, но не тот же, что в прошлый раз
-    private func pick() {
-        let all = Self.variants(hour: DateUtil.cal.component(.hour, from: Date()))
-        let last = UserDefaults.standard.string(forKey: "lastGreeting")
-        let next = all.filter { $0 != last }.randomElement() ?? all[0]
-        UserDefaults.standard.set(next, forKey: "lastGreeting")
-        text = next
-    }
-}
-
 struct StatusPanel: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
