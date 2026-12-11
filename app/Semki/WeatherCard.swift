@@ -53,10 +53,9 @@ struct WeatherCard: View {
             ZStack(alignment: .top) {
                 // окно со значком — стекло темнее и плотнее
                 ZStack(alignment: .topLeading) {
-                    WeatherIcon(kind: kind, night: night)
-                        .scaleEffect((cw - 2 * inset) / 250)
+                    WeatherIcon(kind: kind, night: night, size: W * iconShare)
                         .frame(width: cw - 2 * inset, height: winH)
-                        .offset(y: winH * 0.08)
+                        .offset(y: winH * 0.06)
                     Text("На улице")
                         .font(.system(size: max(W * 0.02, 9), weight: .bold))
                         .padding(.leading, W * 0.034).padding(.top, W * 0.03)
@@ -78,6 +77,16 @@ struct WeatherCard: View {
             }
             .frame(width: cw, height: ch)
             .glassEffect(.clear.tint(.white.opacity(0.04)), in: .rect(cornerRadius: W * 0.05))
+        }
+    }
+
+    /// ширина значка в долях W (сняты с референсов: облако ~0.21, солнце ~0.12)
+    private var iconShare: CGFloat {
+        switch kind {
+        case "sun": return night ? 0.12 : 0.125
+        case "snow": return 0.17
+        case "fog": return 0.17
+        default: return 0.2
         }
     }
 
@@ -128,45 +137,28 @@ private struct Sky: View {
     }
 }
 
-/// Объёмные матовые значки: облако, солнце, молния, дождь, снег, туман.
+/// Объёмные стеклянные значки погоды (картинки wxi_*.png с прозрачным фоном).
 struct WeatherIcon: View {
     let kind: String
     var night = false
+    var size: CGFloat = 120
+
+    private var name: String {
+        switch kind {
+        case "sun": return night ? "night" : "sun"
+        case "partly": return night ? "night" : "partly"
+        case "drizzle": return "rain"
+        case "cloud", "fog", "rain", "snow", "storm": return kind
+        default: return "cloud"
+        }
+    }
 
     var body: some View {
-        ZStack {
-            switch kind {
-            case "sun":
-                if night { Moon(size: 90) } else { Sun(size: 96) }
-            case "partly":
-                Group { if night { Moon(size: 66) } else { Sun(size: 70) } }.offset(x: 34, y: -22)
-                FrostCloud().frame(width: 130, height: 78).offset(x: -10, y: 16)
-            case "fog":
-                Fog()
-            case "drizzle":
-                FrostCloud().frame(width: 140, height: 84).offset(y: -14)
-                Drops(count: 4, color: hex(0x6FA2FF)).offset(y: 46)
-            case "rain":
-                FrostCloud().frame(width: 140, height: 84).offset(y: -18)
-                Drops(count: 7, color: hex(0x4C7DFF)).offset(y: 46)
-            case "snow":
-                Flake(size: 74).offset(x: -4, y: 4)
-                Flake(size: 30).offset(x: 62, y: -40)
-                Flake(size: 22).offset(x: -60, y: 46)
-            case "storm":
-                FrostCloud().frame(width: 140, height: 84).offset(y: -16)
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 58))
-                    .foregroundStyle(LinearGradient(colors: [hex(0xFFE27A), hex(0xF59A1C)], startPoint: .top, endPoint: .bottom))
-                    .shadow(color: hex(0xFFB020).opacity(0.7), radius: 10)
-                    .offset(x: 4, y: 40)
-            default:
-                FrostCloud().frame(width: 96, height: 58).offset(x: -46, y: -30).opacity(0.85)
-                FrostCloud().frame(width: 150, height: 90).offset(y: 6)
-                FrostCloud().frame(width: 80, height: 48).offset(x: 58, y: 38).opacity(0.9)
-            }
-        }
-        .modifier(Float())
+        Image(uiImage: UIImage(named: "wxi_\(name).png") ?? UIImage())
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .modifier(Float())
     }
 }
 
