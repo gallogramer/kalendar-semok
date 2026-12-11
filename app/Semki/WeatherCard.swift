@@ -63,7 +63,8 @@ struct WeatherCard: View {
                 .frame(width: cw - 2 * inset, height: winH)
                 .clipShape(.rect(cornerRadius: W * 0.042))
                 .glassEffect(.regular.tint(.black.opacity(0.32)), in: .rect(cornerRadius: W * 0.042))
-                .padding(.top, inset)
+                .modifier(GlassRim(radius: W * 0.042, depth: 4, dark: true))
+                .padding(.top, inset + 3)
 
                 Text(deg(w.temp))
                     .font(.system(size: W * 0.125, weight: .thin))
@@ -77,6 +78,7 @@ struct WeatherCard: View {
             }
             .frame(width: cw, height: ch)
             .glassEffect(.clear.tint(.white.opacity(0.04)), in: .rect(cornerRadius: W * 0.05))
+            .modifier(GlassRim(radius: W * 0.05, depth: 6, dark: false))
         }
     }
 
@@ -97,6 +99,54 @@ struct WeatherCard: View {
     }
 
     private func deg(_ t: Int) -> String { "\(t)°" }
+}
+
+/// Объёмная кромка толстого стекла: яркий скос сверху-слева, тень снизу-справа,
+/// блики внутри и видимая толщина пластины снизу.
+struct GlassRim: ViewModifier {
+    let radius: CGFloat
+    var depth: CGFloat = 6
+    var dark = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            // толщина пластины снизу
+            .background {
+                ZStack {
+                    shape.fill(Color(white: 0.75).opacity(0.35)).offset(y: depth)
+                    shape.fill(Color(white: 0.95).opacity(0.5)).offset(y: depth * 0.5)
+                }
+                .shadow(color: .black.opacity(0.35), radius: depth * 3, y: depth * 3)
+            }
+            // скос кромки: светлый сверху-слева, тёмный снизу-справа
+            .overlay {
+                shape.strokeBorder(
+                    AngularGradient(stops: [
+                        .init(color: .white.opacity(0.95), location: 0.0),
+                        .init(color: .white.opacity(0.15), location: 0.18),
+                        .init(color: .white.opacity(0.05), location: 0.35),
+                        .init(color: .white.opacity(0.6), location: 0.5),
+                        .init(color: .white.opacity(0.1), location: 0.68),
+                        .init(color: .white.opacity(0.25), location: 0.85),
+                        .init(color: .white.opacity(0.95), location: 1.0),
+                    ], center: .center, angle: .degrees(215)),
+                    lineWidth: 2.5)
+            }
+            // внутренний объём: светлая фаска сверху и тень снизу
+            .overlay {
+                ZStack {
+                    shape.stroke(.white.opacity(0.7), lineWidth: 6).blur(radius: 4).offset(x: 3, y: 4).mask(shape)
+                    shape.stroke(.black.opacity(dark ? 0.45 : 0.3), lineWidth: 10).blur(radius: 8).offset(x: -4, y: -6).mask(shape)
+                    // блик сверху слева и отражение снизу справа
+                    shape.fill(RadialGradient(colors: [.white.opacity(0.5), .clear], center: UnitPoint(x: 0.22, y: 0.0),
+                                              startRadius: 0, endRadius: radius * 3.2))
+                    shape.fill(RadialGradient(colors: [.white.opacity(0.25), .clear], center: UnitPoint(x: 0.85, y: 1.0),
+                                              startRadius: 0, endRadius: radius * 2.6))
+                }
+                .allowsHitTesting(false)
+            }
+    }
 }
 
 /// Небо под погоду: градиент и размытые облака.
