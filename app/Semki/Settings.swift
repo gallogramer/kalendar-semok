@@ -481,7 +481,7 @@ struct GroupsScreen: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .navigationTitle("Группы съёмок")
-        .sheet(item: $edit) { t in ShootEditor(target: t).environmentObject(store) }
+        .sheet(item: $edit) { t in ShootSheet(target: t).environmentObject(store) }
         .onAppear { items = store.groups }
     }
 

@@ -93,7 +93,7 @@ struct PeriodScreen: View {
                 .refreshable { await store.refresh(around: to) }
             }
             .navigationTitle("Период")
-            .sheet(item: $edit) { t in ShootEditor(target: t).environmentObject(store) }
+            .sheet(item: $edit) { t in ShootSheet(target: t).environmentObject(store) }
             .onChange(of: to) { _, d in Task { await store.refresh(around: d) } }
         }
     }

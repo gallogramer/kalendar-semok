@@ -52,7 +52,7 @@ struct DayScreen: View {
                 }
             }
             .sheet(item: $edit) { t in
-                ShootEditor(target: t).environmentObject(store)
+                ShootSheet(target: t).environmentObject(store)
             }
             .onChange(of: nav.selected) { _, d in
                 Task { await store.refresh(around: d) }
@@ -247,33 +247,7 @@ struct ShootCard: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if !compact {
-                HStack(spacing: 6) {
-                    if !shoot.kind.isEmpty { Text(shoot.kind).font(.caption.weight(.medium)).foregroundStyle(c) }
-                    if !shoot.place.isEmpty { Label(shoot.place, systemImage: "mappin").font(.caption).lineLimit(1) }
-                    if let n = shoot.daysLeft {
-                        Label(n < 0 ? "сдача просрочена" : (n == 0 ? "сдать сегодня" : "сдать через \(n) дн."),
-                              systemImage: "flag.checkered")
-                            .font(.caption.weight(.medium)).foregroundStyle(Theme.due).lineLimit(1)
-                    }
-                }
-                if let w = store.weather(for: shoot) {
-                    Text(w.text).font(.caption.weight(.medium)).lineLimit(1)
-                } else if shoot.venue == "in" {
-                    Label("в помещении", systemImage: "house").font(.caption2).foregroundStyle(.secondary)
-                }
-                if let g = shoot.grp, !g.isEmpty {
-                    Label(g, systemImage: "folder.fill").font(.caption2.weight(.medium)).foregroundStyle(c)
-                }
-                if !shoot.gear.isEmpty {
-                    Label(shoot.gear.joined(separator: " · "), systemImage: "bag").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                }
-                if !conflicts.isEmpty {
-                    Label("на " + conflicts.map { "\($0.n)" }.joined(separator: ", ") + " паре", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.yellow)
-                }
-            }
+
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)

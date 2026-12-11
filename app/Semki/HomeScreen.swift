@@ -33,10 +33,14 @@ struct HomeScreen: View {
                     } label: { Image(systemName: "plus") }
                 }
             }
-            .sheet(item: $edit) { t in ShootEditor(target: t).environmentObject(store) }
+            .sheet(item: $edit) { t in ShootSheet(target: t).environmentObject(store) }
             .onChange(of: month) { _, d in Task { await store.refresh(around: d) } }
             .onReceive(NotificationCenter.default.publisher(for: .openNewShoot)) { _ in openNewIfAsked() }
             .onAppear {
+                if UserDefaults.standard.bool(forKey: "openShoot"), edit == nil,
+                   let s = store.shoots.first(where: { $0.venue == "out" }) ?? store.shoots.first {
+                    edit = EditTarget(shoot: s, date: s.day)
+                }
                 openNewIfAsked()
                 // для снимков экрана: -openEditor YES открывает карточку съёмки
                 if UserDefaults.standard.bool(forKey: "openEditor"), let s = store.shoots.first(where: { $0.id == 3 }) {
@@ -112,53 +116,22 @@ struct AppointmentCard: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
+        // в списке — только название и время; всё остальное по нажатию
         let c = Theme.color(for: shoot)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                Text(shoot.title)
-                    .font(.title3)
-                    .lineLimit(2)
-                Spacer(minLength: 8)
-                if let a = shoot.startMin, let b = shoot.endMin {
-                    Pill(text: duration(b - a), color: .white.opacity(0.9))
-                } else {
-                    Pill(text: "весь день", color: .white.opacity(0.9))
-                }
-            }
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 3) {
-                    if !shoot.kind.isEmpty {
-                        Text(shoot.kind).font(.subheadline).foregroundStyle(c)
-                    }
-                    if !shoot.place.isEmpty {
-                        Label(shoot.place, systemImage: "mappin").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    if let w = store.weather(for: shoot) {
-                        Text(w.text).font(.caption.weight(.medium)).lineLimit(1)
-                    }
-                    if let g = shoot.grp, !g.isEmpty {
-                        Label(g, systemImage: "folder.fill").font(.caption2.weight(.medium)).foregroundStyle(c)
-                    }
-                    if !shoot.gear.isEmpty {
-                        Label(shoot.gear.joined(separator: " · "), systemImage: "bag")
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    if !conflicts.isEmpty {
-                        Label("на " + conflicts.map { "\($0.n)" }.joined(separator: ", ") + " паре",
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption.weight(.medium)).foregroundStyle(Theme.amber)
-                    }
-                }
-                Spacer()
-                if let s = shoot.start {
-                    Text(shoot.end.map { "\(s)–\($0)" } ?? s)
-                        .font(.title3.monospacedDigit())
-                }
-            }
+        HStack(spacing: 12) {
+            Capsule().fill(c).frame(width: 4, height: 28)
+            Text(shoot.title)
+                .font(.title3)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text(shoot.start.map { s in shoot.end.map { "\(s)–\($0)" } ?? s } ?? "весь день")
+                .font(.body.monospacedDigit())
+                .foregroundStyle(.secondary)
         }
-        .padding(18)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(c.opacity(0.14)).interactive(), in: .rect(cornerRadius: 28))
+        .glassEffect(.regular.tint(c.opacity(0.14)).interactive(), in: .rect(cornerRadius: 22))
     }
 
     private func duration(_ m: Int) -> String {
