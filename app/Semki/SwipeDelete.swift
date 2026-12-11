@@ -14,28 +14,33 @@ struct SwipeToDelete: ViewModifier {
     private let button: CGFloat = 84
 
     func body(content: Content) -> some View {
-        ZStack(alignment: .trailing) {
-            if offset < 0 {
-                Button(role: .destructive) { remove() } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: "trash.fill").font(.body.weight(.semibold))
-                        Text("Удалить").font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: max(-offset - 8, 0), maxHeight: .infinity)
-                    .background(Color.red, in: .rect(cornerRadius: 18))
-                }
-                .buttonStyle(.plain)
-                .transition(.opacity)
+        content
+            .offset(x: offset)
+            .allowsHitTesting(!open)
+            .overlay {
+                // карточка сдвинута — тап по ней просто закрывает кнопку
+                if open { Color.clear.contentShape(Rectangle()).offset(x: offset).onTapGesture { close() } }
             }
-            content
-                .offset(x: offset)
-                .allowsHitTesting(!open)
-                .overlay {
-                    // карточка сдвинута — тап по ней просто закрывает кнопку
-                    if open { Color.clear.contentShape(Rectangle()).onTapGesture { close() } }
+            // кнопка ровно по высоте карточки и растёт вместе со свайпом
+            .background(alignment: .trailing) {
+                if offset < 0 {
+                    Button(role: .destructive) { remove() } label: {
+                        ViewThatFits(in: .vertical) {
+                            VStack(spacing: 2) {
+                                Image(systemName: "trash.fill").font(.body.weight(.semibold))
+                                Text("Удалить").font(.caption2.weight(.semibold)).fixedSize()
+                            }
+                            Image(systemName: "trash.fill").font(.callout.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: max(-offset - 6, 0))
+                        .frame(maxHeight: .infinity)
+                        .background(Color.red, in: .rect(cornerRadius: 14, style: .continuous))
+                        .clipped()
+                    }
+                    .buttonStyle(.plain)
                 }
-        }
+            }
         .opacity(gone ? 0 : 1)
         .onAppear {
             // для снимка экрана: карточки показаны с открытой кнопкой

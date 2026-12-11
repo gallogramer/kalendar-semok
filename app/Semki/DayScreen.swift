@@ -151,10 +151,11 @@ struct DayScreen: View {
                 // съёмки
                 ForEach(timed) { s in
                     let a = s.startMin ?? 0, b = s.endMin ?? a + 120
-                    ShootCard(shoot: s, compact: (b - a) < 60, conflicts: store.conflicts(s))
+                    TimelineShoot(shoot: s, compact: (b - a) < 90, conflicts: store.conflicts(s))
+                        .frame(height: max(y(b) - y(a) - 4, 40))
+                        .contentShape(.rect(cornerRadius: 14))
                         .onTapGesture { edit = EditTarget(shoot: s, date: d) }
                         .swipeToDelete(s)
-                        .frame(height: max(y(b) - y(a) - 4, 40), alignment: .top)
                         .padding(.leading, store.conflicts(s).isEmpty ? 48 : 96)
                         .offset(y: y(a) + 2)
                 }
@@ -268,10 +269,29 @@ struct ShootCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .glassEffect(.regular.tint(c.opacity(0.35)).interactive(), in: .rect(cornerRadius: 14))
+        .glassEffect(.regular.tint(c.opacity(0.35)), in: .rect(cornerRadius: 14))
         .overlay(alignment: .leading) {
             Capsule().fill(c).frame(width: 4).padding(.vertical, 8).padding(.leading, 3)
         }
+    }
+}
+
+/// Съёмка на шкале дня: всё её время залито полупрозрачным цветом,
+/// а карточка с названием сидит сверху — видно длительность, но не кричит.
+struct TimelineShoot: View {
+    let shoot: Shoot
+    var compact: Bool
+    var conflicts: [Pair]
+
+    var body: some View {
+        let c = Theme.color(for: shoot)
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(c.opacity(0.14))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(c.opacity(0.35), lineWidth: 1))
+            ShootCard(shoot: shoot, compact: compact, conflicts: conflicts)
+        }
+        .clipShape(.rect(cornerRadius: 14, style: .continuous))
     }
 }
 
