@@ -13,26 +13,26 @@ struct WeatherCard: View {
     }
 
     var body: some View {
-        // размеры сняты с референсов (кадр 1200×1500) и заданы долями ширины W
+        // горизонтальный блок (по макету 600×380): сверху слово, по центру широкая стеклянная карточка,
+        // слева в ней объёмный значок, справа температура; внизу подпись
         GeometryReader { g in
             let W = g.size.width, H = g.size.height
-            let cw = W * 0.325, ch = W * 0.554
+            let cw = W * 0.70, ch = W * 0.30
             ZStack {
                 Text(w.word.uppercased())
                     .font(.system(size: max(W * 0.033, 13), weight: .bold))
                     .tracking(0.3)
-                    .position(x: W / 2, y: H * 0.131)
+                    .position(x: W / 2, y: H * 0.11)
                 card(W: W, cw: cw, ch: ch)
-                    .position(x: W / 2, y: H * 0.486)
+                    .position(x: W / 2, y: H * 0.46)
                 Text("Погода на съёмке")
                     .font(.system(size: max(W * 0.032, 13), weight: .bold))
-                    .position(x: W / 2, y: H * 0.748)
+                    .position(x: W / 2, y: H * 0.80)
                 Text(details)
                     .font(.system(size: max(W * 0.016, 9)))
                     .multilineTextAlignment(.center)
-                    .lineSpacing(1)
                     .frame(width: W * 0.8)
-                    .position(x: W / 2, y: H * 0.955)
+                    .position(x: W / 2, y: H * 0.905)
             }
             .foregroundStyle(.white)
             .frame(width: W, height: H)
@@ -42,44 +42,35 @@ struct WeatherCard: View {
                     .frame(width: W, height: H).clipped()
             }
         }
-        .aspectRatio(0.8, contentMode: .fit)
+        .aspectRatio(600.0 / 380.0, contentMode: .fit)
         .clipShape(.rect(cornerRadius: 28))
     }
 
-    /// матовая стеклянная карточка: настоящее стекло системы (блики, объём, преломление фона)
+    /// широкая стеклянная карточка без отдельного окна под значком
     private func card(W: CGFloat, cw: CGFloat, ch: CGFloat) -> some View {
-        let inset = W * 0.0067, winH = W * 0.263
-        return GlassEffectContainer {
-            ZStack(alignment: .top) {
-                // окно со значком — стекло темнее и плотнее
-                ZStack(alignment: .topLeading) {
-                    WeatherIcon(kind: kind, night: night, size: W * iconShare)
-                        .frame(width: cw - 2 * inset, height: winH)
-                        .offset(y: winH * 0.06)
-                    Text("На улице")
-                        .font(.system(size: max(W * 0.02, 9), weight: .bold))
-                        .padding(.leading, W * 0.034).padding(.top, W * 0.03)
-                }
-                .frame(width: cw - 2 * inset, height: winH)
-                .clipShape(.rect(cornerRadius: W * 0.042))
-                .glassEffect(.regular.tint(.black.opacity(0.32)), in: .rect(cornerRadius: W * 0.042))
-                .modifier(GlassRim(radius: W * 0.042, depth: 4, dark: true))
-                .padding(.top, inset + 3)
-
-                Text(deg(w.temp))
-                    .font(.system(size: W * 0.125, weight: .thin))
-                    .monospacedDigit()
-                    .position(x: cw / 2, y: W * 0.382)
-                if let lo = w.lo, let hi = w.hi {
-                    Text("мин \(deg(lo))   макс \(deg(hi))")
-                        .font(.system(size: max(W * 0.02, 9)))
-                        .position(x: cw / 2, y: W * 0.515)
-                }
+        let icon = W * iconShare * 1.4
+        return ZStack(alignment: .topLeading) {
+            Text("На улице")
+                .font(.system(size: max(W * 0.02, 9), weight: .bold))
+                .padding(.leading, W * 0.034).padding(.top, W * 0.03)
+            WeatherIcon(kind: kind, night: night, size: icon)
+                .shadow(color: .black.opacity(0.3), radius: 10, y: 8)
+                .position(x: cw * 0.25, y: ch * 0.56)
+            Text(deg(w.temp))
+                .font(.system(size: W * 0.125, weight: .thin))
+                .monospacedDigit()
+                .frame(width: cw * 0.48)
+                .position(x: cw * 0.72, y: ch * 0.42)
+            if let lo = w.lo, let hi = w.hi {
+                Text("мин \(deg(lo))   макс \(deg(hi))")
+                    .font(.system(size: max(W * 0.02, 9)))
+                    .frame(width: cw * 0.48)
+                    .position(x: cw * 0.72, y: ch * 0.80)
             }
-            .frame(width: cw, height: ch)
-            .glassEffect(.clear.tint(.white.opacity(0.04)), in: .rect(cornerRadius: W * 0.05))
-            .modifier(GlassRim(radius: W * 0.05, depth: 6, dark: false))
         }
+        .frame(width: cw, height: ch)
+        .glassEffect(.clear.tint(.white.opacity(0.04)), in: .rect(cornerRadius: W * 0.05))
+        .modifier(GlassRim(radius: W * 0.05, depth: 6, dark: false))
     }
 
     /// ширина значка в долях W (сняты с референсов: облако ~0.21, солнце ~0.12)
