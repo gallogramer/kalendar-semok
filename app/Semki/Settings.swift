@@ -302,10 +302,10 @@ struct SettingsScreen: View {
                 }
                 CustomLookCircle(look: $look, hsb: customHSB)
             }
+            .sensoryFeedback(.selection, trigger: look) { _, _ in haptics }
             if look == Looks.customIndex {
                 ColorSliders(hsb: $customHSB)
             }
-            .sensoryFeedback(.selection, trigger: look) { _, _ in haptics }
 
             HStack(spacing: 12) {
                 PhotosPicker(selection: $pick, matching: .images) {
