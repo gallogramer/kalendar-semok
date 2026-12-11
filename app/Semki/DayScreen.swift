@@ -85,6 +85,107 @@ struct DayScreen: View {
         return out
     }
 
+    private func board(d: Date, pairs: [Pair], timed: [Shoot], free: [(Int, Int)], edits: [Shoot]) -> some View {
+        let lane = laneMap(pairs: pairs, timed: timed, edits: edits)
+        return ZStack(alignment: .topLeading) {
+            // сетка часов
+            VStack(spacing: 0) {
+                ForEach(startHour..<endHour, id: \.self) { h in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(String(format: "%02d:00", h))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, alignment: .trailing)
+                            .offset(y: -6)
+                        Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if h == startHour { laneW = $0 } }
+                    }
+                    .frame(height: hourH, alignment: .top)
+                    .id("h\(h)")
+                }
+            }
+            // свободные окна — нажми, чтобы поставить съёмку
+            ForEach(Array(free.enumerated()), id: \.offset) { _, w in
+                let h = y(w.1) - y(w.0)
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                    .overlay(alignment: .topLeading) {
+                        Label("свободно \(DateUtil.hhmm(w.0))–\(DateUtil.hhmm(w.1))", systemImage: "plus")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.45))
+                            .padding(8)
+                    }
+                    .frame(height: max(h - 4, 24))
+                    .padding(.leading, 48)
+                    .offset(y: y(w.0) + 2)
+                    .contentShape(Rectangle())
+                    .onTapGesture { edit = EditTarget(shoot: nil, date: d, start: w.0) }
+            }
+            // пары
+            ForEach(pairs, id: \.n) { p in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(p.n) пара").font(.subheadline.weight(.semibold))
+                        Text("\(p.start)–\(p.end)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if (lane["p\(p.n)"]?.cols ?? 1) == 1 {
+                        Image(systemName: "graduationcap.fill").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(width: colW(lane["p\(p.n)"]), height: y(p.endMin) - y(p.startMin) - 4)
+                .glassEffect(.regular.tint(Theme.pair.opacity(0.25)), in: .rect(cornerRadius: 14))
+                .offset(x: colX(lane["p\(p.n)"]), y: y(p.startMin) + 2)
+            }
+            // съёмки
+            ForEach(timed) { s in
+                let a = s.startMin ?? 0, b = s.endMin ?? a + 120
+                let l = lane["s\(s.id)"]
+                TimelineShoot(shoot: s, compact: (b - a) < 90, conflicts: store.conflicts(s), narrow: (l?.cols ?? 1) > 1)
+                    .frame(width: colW(l), height: max(y(b) - y(a) - 4, 40))
+                    .contentShape(.rect(cornerRadius: 14))
+                    .onTapGesture { edit = EditTarget(shoot: s, date: d) }
+                    .offset(x: colX(l), y: y(a) + 2)
+            }
+            // монтаж
+            ForEach(edits.filter { $0.editStartMin != nil }) { s in
+                let a = s.editStartMin ?? 0, b = s.editEndMin ?? a + 180
+                EditCard(shoot: s)
+                    .frame(width: colW(lane["e\(s.id)"]), height: max(y(b) - y(a) - 4, 40), alignment: .top)
+                    .offset(x: colX(lane["e\(s.id)"]), y: y(a) + 2)
+                    .onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+            }
+            // линия «сейчас»
+            if DateUtil.isToday(d) {
+                let now = DateUtil.nowMinutes()
+                if now >= startHour * 60 && now < endHour * 60 {
+                    HStack(spacing: 0) {
+                        Circle().fill(Theme.accent).frame(width: 8, height: 8)
+                        Rectangle().fill(Theme.accent).frame(height: 1.5)
+                    }
+                    .padding(.leading, 44)
+                    .offset(y: y(now) - 4)
+                }
+            }
+        }
+        .frame(height: CGFloat(endHour - startHour) * hourH)
+    }
+
+    private func laneMap(pairs: [Pair], timed: [Shoot], edits: [Shoot]) -> [String: (col: Int, cols: Int)] {
+        var busy: [(key: String, a: Int, b: Int)] = []
+        for p in pairs { busy.append((key: "p\(p.n)", a: p.startMin, b: p.endMin)) }
+        for s in timed {
+            let a = s.startMin ?? 0
+            busy.append((key: "s\(s.id)", a: a, b: s.endMin ?? a + 120))
+        }
+        for s in edits {
+            guard let a = s.editStartMin else { continue }
+            busy.append((key: "e\(s.id)", a: a, b: s.editEndMin ?? a + 180))
+        }
+        return Self.lanes(busy)
+    }
+
     private let gap: CGFloat = 6
     private func colW(_ l: (col: Int, cols: Int)?) -> CGFloat {
         let n = CGFloat(l?.cols ?? 1)
@@ -134,94 +235,7 @@ struct DayScreen: View {
                     }
                 }
             }
-            let busy: [(key: String, a: Int, b: Int)] =
-                pairs.map { ("p\($0.n)", $0.startMin, $0.endMin) }
-                + timed.map { ("s\($0.id)", $0.startMin ?? 0, $0.endMin ?? (($0.startMin ?? 0) + 120)) }
-                + edits.filter { $0.editStartMin != nil }.map { ("e\($0.id)", $0.editStartMin ?? 0, $0.editEndMin ?? 0) }
-            let lane = Self.lanes(busy)
-            ZStack(alignment: .topLeading) {
-                // сетка часов
-                VStack(spacing: 0) {
-                    ForEach(startHour..<endHour, id: \.self) { h in
-                        HStack(alignment: .top, spacing: 8) {
-                            Text(String(format: "%02d:00", h))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(width: 40, alignment: .trailing)
-                                .offset(y: -6)
-                            Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
-                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if h == startHour { laneW = $0 } }
-                        }
-                        .frame(height: hourH, alignment: .top)
-                        .id("h\(h)")
-                    }
-                }
-                // свободные окна — нажми, чтобы поставить съёмку
-                ForEach(Array(free.enumerated()), id: \.offset) { _, w in
-                    let h = y(w.1) - y(w.0)
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                        .overlay(alignment: .topLeading) {
-                            Label("свободно \(DateUtil.hhmm(w.0))–\(DateUtil.hhmm(w.1))", systemImage: "plus")
-                                .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.45))
-                                .padding(8)
-                        }
-                        .frame(height: max(h - 4, 24))
-                        .padding(.leading, 48)
-                        .offset(y: y(w.0) + 2)
-                        .contentShape(Rectangle())
-                        .onTapGesture { edit = EditTarget(shoot: nil, date: d, start: w.0) }
-                }
-                // пары
-                ForEach(pairs, id: \.n) { p in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(p.n) пара").font(.subheadline.weight(.semibold))
-                            Text("\(p.start)–\(p.end)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                        if (lane["p\(p.n)"]?.cols ?? 1) == 1 {
-                            Image(systemName: "graduationcap.fill").foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(width: colW(lane["p\(p.n)"]), height: y(p.endMin) - y(p.startMin) - 4)
-                    .glassEffect(.regular.tint(Theme.pair.opacity(0.25)), in: .rect(cornerRadius: 14))
-                    .offset(x: colX(lane["p\(p.n)"]), y: y(p.startMin) + 2)
-                }
-                // съёмки
-                ForEach(timed) { s in
-                    let a = s.startMin ?? 0, b = s.endMin ?? a + 120
-                    let l = lane["s\(s.id)"]
-                    TimelineShoot(shoot: s, compact: (b - a) < 90, conflicts: store.conflicts(s), narrow: (l?.cols ?? 1) > 1)
-                        .frame(width: colW(l), height: max(y(b) - y(a) - 4, 40))
-                        .contentShape(.rect(cornerRadius: 14))
-                        .onTapGesture { edit = EditTarget(shoot: s, date: d) }
-                        .offset(x: colX(l), y: y(a) + 2)
-                }
-                // монтаж
-                ForEach(edits.filter { $0.editStartMin != nil }) { s in
-                    let a = s.editStartMin ?? 0, b = s.editEndMin ?? a + 180
-                    EditCard(shoot: s)
-                        .frame(width: colW(lane["e\(s.id)"]), height: max(y(b) - y(a) - 4, 40), alignment: .top)
-                        .offset(x: colX(lane["e\(s.id)"]), y: y(a) + 2)
-                        .onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
-                }
-                // линия «сейчас»
-                if DateUtil.isToday(d) {
-                    let now = DateUtil.nowMinutes()
-                    if now >= startHour * 60 && now < endHour * 60 {
-                        HStack(spacing: 0) {
-                            Circle().fill(Theme.accent).frame(width: 8, height: 8)
-                            Rectangle().fill(Theme.accent).frame(height: 1.5)
-                        }
-                        .padding(.leading, 44)
-                        .offset(y: y(now) - 4)
-                    }
-                }
-            }
-            .frame(height: CGFloat(endHour - startHour) * hourH)
+            board(d: d, pairs: pairs, timed: timed, free: free, edits: edits)
         }
         .padding(.top, 8)
     }
