@@ -36,6 +36,29 @@ enum PhotoBackground {
     }
 }
 
+/// Кружок «Свой» среди цветов фона.
+struct CustomLookCircle: View {
+    @Binding var look: Int
+    let hsb: String
+
+    var body: some View {
+        let c = Looks.custom(hsb)
+        let on = look == Looks.customIndex
+        VStack(spacing: 6) {
+            Circle()
+                .fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
+                .overlay(Circle().fill(RadialGradient(colors: [c.accent, c.glow, c.base], center: .topTrailing,
+                                                      startRadius: 2, endRadius: 30)).padding(5))
+                .frame(width: 44, height: 44)
+                .overlay(Circle().stroke(.white, lineWidth: on ? 2 : 0).padding(-4))
+            Text("Свой").font(.caption2).foregroundStyle(on ? .primary : .secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(.rect)
+        .onTapGesture { withAnimation { look = Looks.customIndex } }
+    }
+}
+
 /// Три ползунка как в системном выборе цвета: оттенок, насыщенность, яркость.
 /// Дорожки раскрашены — сразу видно, куда тянуть.
 struct ColorSliders: View {
@@ -79,11 +102,11 @@ struct ColorSliders: View {
                     Circle().fill(.white)
                         .frame(width: knob, height: knob)
                         .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                        .offset(x: 2 + (w - knob - 4) * value)
+                        .offset(x: 2 + (w - knob - 4) * CGFloat(value))
                 }
                 .contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    set(min(max((v.location.x - knob / 2) / max(w - knob, 1), 0), 1))
+                    set(Double(min(max((v.location.x - knob / 2) / max(w - knob, 1), 0), 1)))
                 })
             }
             .frame(height: 30)
@@ -137,120 +160,13 @@ struct SettingsScreen: View {
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
 
-                        NavigationLink(value: "gear") {
-                            HStack(spacing: 14) {
-                                Image(systemName: "camera.aperture").font(.title2).foregroundStyle(Theme.accent)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Моя техника").font(.headline)
-                                    Text(store.gearPark.prefix(6).joined(separator: " · ") + (store.gearPark.count > 6 ? " …" : ""))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                            }
-                            .padding(16)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                        linkRow("gear", icon: "camera.aperture", title: "Моя техника", subtitle: Self.short(store.gearPark))
 
-                        NavigationLink(value: "groups") {
-                            HStack(spacing: 14) {
-                                Image(systemName: "folder.fill").font(.title2).foregroundStyle(Theme.accent)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Группы съёмок").font(.headline)
-                                    Text(store.groups.isEmpty ? "Например, по заказчику — у группы свой цвет"
-                                                              : store.groups.prefix(6).map(\.name).joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                            }
-                            .padding(16)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                        linkRow("groups", icon: "folder.fill", title: "Группы съёмок", subtitle: groupsSubtitle)
 
-                        NavigationLink(value: "kinds") {
-                            HStack(spacing: 14) {
-                                Image(systemName: "film.stack").font(.title2).foregroundStyle(Theme.accent)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Типы съёмок").font(.headline)
-                                    Text(store.kinds.prefix(6).joined(separator: " · ") + (store.kinds.count > 6 ? " …" : ""))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                            }
-                            .padding(16)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                        linkRow("kinds", icon: "film.stack", title: "Типы съёмок", subtitle: Self.short(store.kinds))
 
-                        card("Фон") {
-                            HStack(spacing: 0) {
-                                ForEach(Array(Theme.looks.enumerated()), id: \.offset) { i, l in
-                                    VStack(spacing: 6) {
-                                        Circle()
-                                            .fill(RadialGradient(colors: [l.accent, l.glow, l.base], center: .topTrailing,
-                                                                 startRadius: 2, endRadius: 30))
-                                            .frame(width: 44, height: 44)
-                                            .overlay(Circle().stroke(.white, lineWidth: look == i ? 2 : 0).padding(-4))
-                                        Text(l.name).font(.caption2)
-                                            .foregroundStyle(look == i ? .primary : .secondary)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .contentShape(.rect)
-                                    .onTapGesture { withAnimation { look = i } }
-                                }
-                                // свой цвет — любой оттенок ползунками
-                                let c = Looks.custom(customHSB)
-                                VStack(spacing: 6) {
-                                    Circle()
-                                        .fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
-                                        .overlay(Circle().fill(RadialGradient(colors: [c.accent, c.glow, c.base], center: .topTrailing,
-                                                                              startRadius: 2, endRadius: 30)).padding(5))
-                                        .frame(width: 44, height: 44)
-                                        .overlay(Circle().stroke(.white, lineWidth: look == Looks.customIndex ? 2 : 0).padding(-4))
-                                    Text("Свой").font(.caption2)
-                                        .foregroundStyle(look == Looks.customIndex ? .primary : .secondary)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .contentShape(.rect)
-                                .onTapGesture { withAnimation { look = Looks.customIndex } }
-                            }
-                            if look == Looks.customIndex {
-                                ColorSliders(hsb: $customHSB)
-                            }
-                            .sensoryFeedback(.selection, trigger: look) { _, _ in haptics }
-
-                            HStack(spacing: 12) {
-                                PhotosPicker(selection: $pick, matching: .images) {
-                                    Label(photoStamp > 0 ? "Другое фото" : "Своё фото на фон", systemImage: "photo")
-                                }
-                                .buttonStyle(.glass)
-                                if photoStamp > 0 {
-                                    Button(look == PhotoBackground.photoIndex ? "Фото выбрано" : "Вернуть фото") {
-                                        withAnimation { look = PhotoBackground.photoIndex }
-                                    }
-                                    .buttonStyle(.glass)
-                                    .disabled(look == PhotoBackground.photoIndex)
-                                }
-                            }
-                            if photoError {
-                                Text("Не получилось открыть это фото").font(.caption).foregroundStyle(.red)
-                            }
-
-                            if look == PhotoBackground.photoIndex {
-                                slider("Размытие фото", $photoBlur, 0...30)
-                                slider("Затемнение", $photoDim, 0...0.85)
-                            } else {
-                                Toggle("Блики двигаются", isOn: Binding(get: { !still }, set: { still = !$0 }))
-                                slider("Яркость бликов", $glowLevel, 0.2...1.4)
-                            }
-                        }
+                        lookCard
 
                         card("При запуске открывать") {
                             Picker("", selection: $startTab) {
@@ -365,6 +281,83 @@ struct SettingsScreen: View {
             return short[i - 1] + " " + l.map(String.init).joined(separator: ",")
         }
         return parts.isEmpty ? "Пар не отмечено — нажми, чтобы отметить" : parts.joined(separator: " · ")
+    }
+
+    private var lookCard: some View {
+        card("Фон") {
+            HStack(spacing: 0) {
+                ForEach(Array(Theme.looks.enumerated()), id: \.offset) { i, l in
+                    VStack(spacing: 6) {
+                        Circle()
+                            .fill(RadialGradient(colors: [l.accent, l.glow, l.base], center: .topTrailing,
+                                                 startRadius: 2, endRadius: 30))
+                            .frame(width: 44, height: 44)
+                            .overlay(Circle().stroke(.white, lineWidth: look == i ? 2 : 0).padding(-4))
+                        Text(l.name).font(.caption2)
+                            .foregroundStyle(look == i ? .primary : .secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(.rect)
+                    .onTapGesture { withAnimation { look = i } }
+                }
+                CustomLookCircle(look: $look, hsb: customHSB)
+            }
+            if look == Looks.customIndex {
+                ColorSliders(hsb: $customHSB)
+            }
+            .sensoryFeedback(.selection, trigger: look) { _, _ in haptics }
+
+            HStack(spacing: 12) {
+                PhotosPicker(selection: $pick, matching: .images) {
+                    Label(photoStamp > 0 ? "Другое фото" : "Своё фото на фон", systemImage: "photo")
+                }
+                .buttonStyle(.glass)
+                if photoStamp > 0 {
+                    Button(look == PhotoBackground.photoIndex ? "Фото выбрано" : "Вернуть фото") {
+                        withAnimation { look = PhotoBackground.photoIndex }
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(look == PhotoBackground.photoIndex)
+                }
+            }
+            if photoError {
+                Text("Не получилось открыть это фото").font(.caption).foregroundStyle(.red)
+            }
+
+            if look == PhotoBackground.photoIndex {
+                slider("Размытие фото", $photoBlur, 0...30)
+                slider("Затемнение", $photoDim, 0...0.85)
+            } else {
+                Toggle("Блики двигаются", isOn: Binding(get: { !still }, set: { still = !$0 }))
+                slider("Яркость бликов", $glowLevel, 0.2...1.4)
+            }
+        }
+    }
+
+    static func short(_ a: [String]) -> String {
+        a.prefix(6).joined(separator: " · ") + (a.count > 6 ? " …" : "")
+    }
+
+    private var groupsSubtitle: String {
+        store.groups.isEmpty ? "Например, по заказчику — у группы свой цвет" : Self.short(store.groups.map(\.name))
+    }
+
+    private func linkRow(_ value: String, icon: String, title: String, subtitle: String) -> some View {
+        NavigationLink(value: value) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.title2).foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .padding(16)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
     }
 
     private func slider(_ t: String, _ v: Binding<Double>, _ r: ClosedRange<Double>) -> some View {
