@@ -18,10 +18,10 @@ _cache: dict = {}  # (lat, lon, day) -> (когда взяли, данные)
 
 # коды погоды Open-Meteo → значок и слово
 CODES = [
-    ((0,), "☀️", "ясно"), ((1,), "🌤", "малооблачно"), ((2,), "⛅️", "облачно"), ((3,), "☁️", "пасмурно"),
-    ((45, 48), "🌫", "туман"), ((51, 53, 55, 56, 57), "🌦", "морось"),
-    ((61, 63, 65, 66, 67, 80, 81, 82), "🌧", "дождь"), ((71, 73, 75, 77, 85, 86), "🌨", "снег"),
-    ((95, 96, 99), "⛈", "гроза"),
+    ((0,), "☀️", "ясно", "sun"), ((1,), "🌤", "малооблачно", "partly"), ((2,), "⛅️", "облачно", "partly"),
+    ((3,), "☁️", "пасмурно", "cloud"), ((45, 48), "🌫", "туман", "fog"), ((51, 53, 55, 56, 57), "🌦", "морось", "drizzle"),
+    ((61, 63, 65, 66, 67, 80, 81, 82), "🌧", "дождь", "rain"), ((71, 73, 75, 77, 85, 86), "🌨", "снег", "snow"),
+    ((95, 96, 99), "⛈", "гроза", "storm"),
 ]
 
 
@@ -62,7 +62,7 @@ def _hourly(lat: float, lon: float, day: str):
         return hit[1]
     q = urllib.parse.urlencode({
         "latitude": lat, "longitude": lon, "timezone": "Europe/Moscow", "start_date": day, "end_date": day,
-        "hourly": "temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m",
+        "hourly": "temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m,is_day",
         "wind_speed_unit": "ms",
     })
     data = _get("https://api.open-meteo.com/v1/forecast?" + q)["hourly"]
@@ -87,11 +87,12 @@ def forecast(day: str, start: str | None, place: str = "") -> dict | None:
     except Exception:
         return None
     code = h["weather_code"][i]
-    icon, word = "🌡", ""
-    for codes, ic, w in CODES:
+    icon, word, kind = "🌡", "", "cloud"
+    for codes, ic, w, k in CODES:
         if code in codes:
-            icon, word = ic, w
+            icon, word, kind = ic, w, k
             break
+    temps = [x for x in h["temperature_2m"] if x is not None]
     t = h["temperature_2m"][i]
     feels = h["apparent_temperature"][i]
     out = {
@@ -100,6 +101,8 @@ def forecast(day: str, start: str | None, place: str = "") -> dict | None:
         "wind": round(h["wind_speed_10m"][i]),
         "rain": h["precipitation_probability"][i],
         "hour": f"{hour:02d}:00",
+        "kind": kind, "day": bool(h.get("is_day", [1] * 24)[i]),
+        "lo": round(min(temps)) if temps else None, "hi": round(max(temps)) if temps else None,
     }
     out["text"] = short(out)
     return out

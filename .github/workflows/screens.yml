@@ -104,6 +104,10 @@ jobs:
           sleep 6
           xcrun simctl io $U screenshot shots/detail.png
           xcrun simctl terminate $U ru.slava.semki || true
+          xcrun simctl launch $U ru.slava.semki -demo YES -weatherGallery YES -AppleLanguages "(ru)" -AppleLocale ru_RU
+          sleep 6
+          xcrun simctl io $U screenshot shots/weather.png
+          xcrun simctl terminate $U ru.slava.semki || true
           xcrun simctl launch $U ru.slava.semki -demo YES -startTab 1 -AppleLanguages "(ru)" -AppleLocale ru_RU
           sleep 5
           xcrun simctl io $U screenshot shots/montage_period.png

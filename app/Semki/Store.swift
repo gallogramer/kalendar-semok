@@ -65,9 +65,9 @@ final class Store: ObservableObject {
         shoots[2].grp = "Хаски"; shoots[3].grp = "ВМ"
         groups = [ShootGroup(name: "Хаски", color: "#FF9F43"), ShootGroup(name: "ВМ", color: "#5DADEC")]
         weather = ["1": Weather(icon: "🌨", word: "снег", temp: -6, feels: -11, wind: 4, rain: 60, hour: "19:00",
-                                text: "🌨 -6° (ощущ. -11°) · снег · осадки 60%"),
+                                text: "🌨 -6° (ощущ. -11°) · снег · осадки 60%", kind: "snow", day: false, lo: -9, hi: -5),
                    "7": Weather(icon: "☁️", word: "пасмурно", temp: -4, feels: -8, wind: 3, rain: 10, hour: DateUtil.hhmm(sm),
-                                text: "☁️ -4° (ощущ. -8°) · пасмурно")]
+                                text: "☁️ -4° (ощущ. -8°) · пасмурно", kind: "cloud", day: true, lo: -7, hi: -3)]
         week = ["1": [1, 2, 3], "2": [2, 3, 4], "3": [1, 2], "4": [3, 4, 5], "5": [1, 2, 4], "6": [], "7": []]
         lastSync = Date()
         Task { await LiveShoot.sync(shoots, pairsOn: { [weak self] d in self?.pairs(on: d) ?? [] }) }

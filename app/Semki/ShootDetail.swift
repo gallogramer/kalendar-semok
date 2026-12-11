@@ -80,21 +80,14 @@ struct ShootDetail: View {
                     if !s.place.isEmpty { row("mappin.and.ellipse", s.place) }
                     if s.venue == "in" { row("house.fill", "В помещении") }
                     if s.venue == "out" { row("tree.fill", "На улице") }
-                    if let w = store.weather(for: s) {
-                        HStack(spacing: 12) {
-                            Text(w.icon).font(.system(size: 40))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(deg(w.temp)).font(.title.weight(.semibold))
-                                Text("ощущается \(deg(w.feels)) · \(w.word)").font(.subheadline).foregroundStyle(.secondary)
-                                Text("ветер \(w.wind) м/с" + (w.rain.map { " · осадки \($0)%" } ?? "") + " · на \(w.hour)")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.top, 4)
-                    } else if s.venue == "out" {
+                    if s.venue == "out", store.weather(for: s) == nil {
                         Text("Прогноз появится за 2 недели до съёмки").font(.caption).foregroundStyle(.secondary)
                     }
                 }
+            }
+
+            if let w = store.weather(for: s) {
+                WeatherCard(w: w)
             }
 
             // люди и группа
@@ -181,5 +174,31 @@ struct FlowChips: View {
     var body: some View {
         ChipFlow(items: items, selected: []) { _ in }
             .allowsHitTesting(false)
+    }
+}
+
+
+/// Все виды карточки погоды — для проверки на снимках (флаг -weatherGallery).
+struct WeatherGallery: View {
+    static let samples: [Weather] = [
+        ("sun", true, "ясно", 3), ("partly", true, "малооблачно", 1), ("cloud", true, "пасмурно", -2),
+        ("fog", true, "туман", 0), ("rain", true, "дождь", 5), ("snow", true, "снег", -10),
+        ("storm", true, "гроза", 12), ("sun", false, "ясно", -14),
+    ].map { k, d, w, t in
+        Weather(icon: "", word: w, temp: t, feels: t - 4, wind: 4, rain: 40, hour: "19:00", text: "",
+                kind: k, day: d, lo: t - 3, hi: t + 4)
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.fixed(180), spacing: 12), GridItem(.fixed(180))], spacing: 12) {
+                ForEach(Array(Self.samples.enumerated()), id: \.offset) { _, w in
+                    WeatherCard(w: w).frame(width: 360).fixedSize(horizontal: false, vertical: true)
+                        .scaleEffect(0.5).frame(width: 180, height: 235)
+                }
+            }
+            .padding(.top, 60)
+        }
+        .background(Theme.background)
     }
 }

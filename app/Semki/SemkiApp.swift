@@ -38,6 +38,7 @@ struct SemkiApp: App {
         WindowGroup {
             Group {
                 if UserDefaults.standard.bool(forKey: "widgetPreview") { WidgetPreview() }
+                else if UserDefaults.standard.bool(forKey: "weatherGallery") { WeatherGallery() }
                 else if UserDefaults.standard.bool(forKey: "livePreview") { LivePreview() } else { RootView() }
             }
                 .environmentObject(store)

@@ -127,6 +127,10 @@ struct Weather: Codable, Hashable {
     var rain: Int?
     var hour: String
     var text: String
+    var kind: String? = nil      // sun, partly, cloud, fog, drizzle, rain, snow, storm
+    var day: Bool? = nil
+    var lo: Int? = nil
+    var hi: Int? = nil
 }
 
 struct WeatherBody: Codable { var weather: Weather? }
