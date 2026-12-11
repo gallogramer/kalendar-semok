@@ -121,7 +121,8 @@ def calendar(start: str = Query(alias="from"), end: str = Query(alias="to")):
     return {"shoots": shoots, "pairs": days,
             "bells": db.get("bells"), "week": db.get("week"), "gear_park": db.get("gear_park", db.DEFAULT_GEAR),
             "kinds": db.get("kinds", db.DEFAULT_KINDS), "weather": weather.for_shoots(shoots),
-            "groups": db.get("groups", []), "prep": db.get("prep", db.DEFAULT_PREP)}
+            "groups": db.get("groups", []), "prep": db.get("prep", db.DEFAULT_PREP),
+            "prep_for": db.get("prep_for", {})}
 
 
 class Group(BaseModel):
@@ -207,16 +208,26 @@ def put_gear(g: GearPark):
     return {"items": db.get("gear_park")}
 
 
+class Prep(BaseModel):
+    items: list[str]
+    links: dict[str, list[str]] | None = None   # пункт → нужен, если берёшь что-то из этого
+
+
+
 @app.put("/api/prep", dependencies=[Depends(auth)])
-def put_prep(g: GearPark):
+def put_prep(g: Prep):
     seen, items = set(), []
     for x in g.items:
         x = x.strip()[:60]
         if x and x.lower() not in seen:
             seen.add(x.lower())
             items.append(x)
-    db.put("prep", items[:40])
-    return {"items": db.get("prep")}
+    items = items[:40]
+    db.put("prep", items)
+    if g.links is not None:
+        db.put("prep_for", {k: [t.strip()[:40] for t in v if t.strip()][:30]
+                            for k, v in g.links.items() if k in items and v})
+    return {"items": db.get("prep"), "links": db.get("prep_for", {})}
 
 
 class Resign(BaseModel):

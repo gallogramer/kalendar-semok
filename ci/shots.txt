@@ -30,3 +30,4 @@ widgets|-widgetPreview YES -demoLook 0
 widgets2|-widgetPreview YES -demoLook 2
 live|-livePreview YES
 gear_qty|-startTab 3 -openGear YES
+prep_link|-startTab 3 -openPrep YES -openPrepLink YES

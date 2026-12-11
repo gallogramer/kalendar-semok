@@ -32,10 +32,23 @@ def prep_list() -> list[str]:
     return db.get("prep", db.DEFAULT_PREP) or []
 
 
+def gear_name(x: str) -> str:
+    """«Аккумулятор ×4» → «Аккумулятор»."""
+    a, sep, n = x.rpartition(" ×")
+    return a if sep and n.isdigit() else x
+
+
+def prep_for(s: dict) -> list[str]:
+    """Пункты подготовки, нужные этой съёмке: без привязки — всегда, с привязкой — если берёшь эту технику."""
+    rules = db.get("prep_for", {}) or {}
+    taken = {gear_name(g).lower() for g in s.get("gear") or []}
+    return [p for p in prep_list() if not rules.get(p) or any(t.lower() in taken for t in rules[p])]
+
+
 def checklist(s: dict) -> list[str]:
-    """Сборы на съёмку: сначала техника этой съёмки (с количеством), потом общая подготовка."""
+    """Сборы на съёмку: сначала техника этой съёмки (с количеством), потом нужная ей подготовка."""
     out = []
-    for x in list(s.get("gear") or []) + prep_list():
+    for x in list(s.get("gear") or []) + prep_for(s):
         if x not in out:
             out.append(x)
     return out

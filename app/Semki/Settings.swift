@@ -391,6 +391,8 @@ struct GearScreen: View {
     @EnvironmentObject var store: Store
     @State private var items: [String] = []
     @State private var newItem = ""
+    @State private var links: [String: [String]] = [:]
+    @State private var linking: LinkTarget?
 
     private var gear: Bool { !kinds && !prep }
 
@@ -406,18 +408,22 @@ struct GearScreen: View {
                 }
             } footer: {
                 Text(kinds ? "Эти типы показываются плашками в карточке съёмки и кнопками в боте. Порядок — перетаскиванием, удалить — смахни влево."
-                     : prep ? "Этот список попадает в сборы каждой съёмки вместе с её техникой. Накануне в 19:00 придёт напоминание в приложении и в боте с галочками."
+                     : prep ? "Нажми на пункт и выбери, для какой техники он нужен: «Зарядить свет» появится в сборах, только если берёшь свет. Без привязки пункт нужен на любой съёмке. Накануне в 19:00 придёт напоминание в приложении и в боте с галочками."
                             : "Сколько у тебя одинаковых предметов — кнопками − и +. Из этого списка выбираешь «что взять» в карточке съёмки и в боте.")
             }
             Section((kinds ? "Мои типы · " : prep ? "Подготовка · " : "Моя техника · ") + "\(items.count)") {
                 ForEach(Array(items.enumerated()), id: \.element) { i, it in
-                    if gear { gearRow(i, it) } else { Text(it) }
+                    if gear { gearRow(i, it) } else if prep { prepRow(it) } else { Text(it) }
                 }
                 .onDelete { items.remove(atOffsets: $0); push() }
                 .onMove { items.move(fromOffsets: $0, toOffset: $1); push() }
             }
             Section {
-                Button("Вернуть стандартный список") { items = kinds ? defaultKinds : prep ? defaultPrep : gearPresets; push() }
+                Button("Вернуть стандартный список") {
+                    items = kinds ? defaultKinds : prep ? defaultPrep : gearPresets
+                    if prep { links = defaultPrepFor }
+                    push()
+                }
                     .foregroundStyle(.secondary)
             }
         }
@@ -425,7 +431,38 @@ struct GearScreen: View {
         .background(Theme.background)
         .navigationTitle(kinds ? "Типы съёмок" : prep ? "Подготовка к съёмке" : "Моя техника")
         .toolbar { EditButton() }
-        .onAppear { items = kinds ? store.kinds : prep ? store.prep : store.gearPark }
+        .onAppear {
+            items = kinds ? store.kinds : prep ? store.prep : store.gearPark
+            links = store.prepFor
+            if prep, UserDefaults.standard.bool(forKey: "openPrepLink") { linking = LinkTarget(id: "Зарядить свет") }
+        }
+        .sheet(item: $linking) { t in
+            PrepLinkSheet(item: t.id, park: store.gearPark.map(Qty.name),
+                          selected: links[t.id] ?? []) { sel in
+                links[t.id] = sel.isEmpty ? nil : sel
+                push()
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    /// Строка подготовки: пункт и для какой техники он нужен.
+    private func prepRow(_ it: String) -> some View {
+        let need = links[it] ?? []
+        return Button { linking = LinkTarget(id: it) } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(it).foregroundStyle(.primary)
+                    Text(need.isEmpty ? "на любой съёмке" : "если берёшь: " + need.joined(separator: ", "))
+                        .font(.caption)
+                        .foregroundStyle(need.isEmpty ? Color.secondary : Theme.accent)
+                }
+                Spacer()
+                Image(systemName: "link").foregroundStyle(need.isEmpty ? Color.secondary.opacity(0.5) : Theme.accent)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     /// Строка техники: название и количество одинаковых предметов.
@@ -449,7 +486,49 @@ struct GearScreen: View {
 
     private func push() {
         Task {
-            if kinds { await store.saveKinds(items) } else if prep { await store.savePrep(items) } else { await store.saveGear(items) }
+            if kinds { await store.saveKinds(items) } else if prep { await store.savePrep(items, links: links) } else { await store.saveGear(items) }
+        }
+    }
+}
+
+struct LinkTarget: Identifiable { let id: String }
+
+/// Для какой техники нужен пункт подготовки. Ничего не выбрано — нужен всегда.
+struct PrepLinkSheet: View {
+    let item: String
+    let park: [String]
+    @State var selected: [String]
+    let done: ([String]) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ChipFlow(items: park + selected.filter { !park.contains($0) }, selected: selected) { g in
+                        if let i = selected.firstIndex(of: g) { selected.remove(at: i) } else { selected.append(g) }
+                    }
+                } header: {
+                    Text("Нужен, если берёшь")
+                } footer: {
+                    Text(selected.isEmpty ? "Ничего не выбрано — пункт будет в сборах каждой съёмки."
+                                          : "Пункт появится в сборах, только если в съёмке отмечено: " + selected.joined(separator: ", ") + ".")
+                }
+                if !selected.isEmpty {
+                    Section {
+                        Button("Нужен на любой съёмке") { selected = [] }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle(item)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { done(selected); dismiss() }
+                }
+            }
         }
     }
 }

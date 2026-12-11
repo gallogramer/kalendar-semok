@@ -17,6 +17,8 @@ final class Store: ObservableObject {
     @Published var kinds: [String] = shootKinds
     /// Что проверить накануне каждой съёмки (Настройки → Подготовка), общее с ботом.
     @Published var prep: [String] = defaultPrep
+    /// Пункт → нужен, если берёшь что-то из этой техники (нет пункта — нужен всегда).
+    @Published var prepFor: [String: [String]] = defaultPrepFor
     @Published var weather: [String: Weather] = [:]
     @Published var groups: [ShootGroup] = [] {
         didSet { Theme.groupColors = Dictionary(groups.map { ($0.name, $0.color) }, uniquingKeysWith: { a, _ in a }) }
@@ -141,7 +143,7 @@ final class Store: ObservableObject {
             week = r.week
             if let g = r.gear_park, !g.isEmpty { gearPark = g }
             if let k = r.kinds, !k.isEmpty { kinds = k }
-            if let p = r.prep { prep = p }
+            if let p = r.prep { prep = p }; if let f = r.prep_for { prepFor = f }
             weather = r.weather ?? [:]
             groups = r.groups ?? []
             lastSync = Date()
@@ -207,20 +209,31 @@ final class Store: ObservableObject {
         shoots.filter { $0.grp == g }.sorted { ($0.date, $0.start ?? "") < ($1.date, $1.start ?? "") }
     }
 
-    func savePrep(_ items: [String]) async {
+    func savePrep(_ items: [String], links: [String: [String]]) async {
         prep = items
+        prepFor = links.filter { items.contains($0.key) && !$0.value.isEmpty }
         guard !demo else { return }
         do {
-            _ = try await request("/api/prep", method: "PUT", body: try JSONEncoder().encode(GearBody(items: items)))
+            _ = try await request("/api/prep", method: "PUT",
+                                  body: try JSONEncoder().encode(PrepBody(items: items, links: prepFor)))
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    /// Сборы на съёмку: сначала техника этой съёмки (с количеством), потом общая подготовка.
+    /// Пункты подготовки, нужные этой съёмке: без привязки — всегда, с привязкой — если берёшь эту технику.
+    func prepItems(_ s: Shoot) -> [String] {
+        let taken = Set(s.gear.map { Qty.name($0).lowercased() })
+        return prep.filter { p in
+            guard let need = prepFor[p], !need.isEmpty else { return true }
+            return need.contains { taken.contains($0.lowercased()) }
+        }
+    }
+
+    /// Сборы на съёмку: сначала техника этой съёмки (с количеством), потом нужная ей подготовка.
     func checklist(_ s: Shoot) -> [String] {
         var out: [String] = []
-        for x in s.gear + prep where !out.contains(x) { out.append(x) }
+        for x in s.gear + prepItems(s) where !out.contains(x) { out.append(x) }
         return out
     }
 
@@ -377,7 +390,7 @@ final class Store: ObservableObject {
         shoots = r.shoots; pairs = r.pairs; bells = r.bells; week = r.week
         if let g = r.gear_park, !g.isEmpty { gearPark = g }
         if let k = r.kinds, !k.isEmpty { kinds = k }
-        if let p = r.prep { prep = p }
+        if let p = r.prep { prep = p }; if let f = r.prep_for { prepFor = f }
         weather = r.weather ?? [:]
         groups = r.groups ?? []
     }
