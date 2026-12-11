@@ -14,8 +14,9 @@ struct WeatherCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
                     WeatherIcon(kind: kind, night: night)
-                        .scaleEffect(0.72)
+                        .scaleEffect(0.62)
                         .frame(width: 132, height: 132)
+                        .clipShape(.rect(cornerRadius: 22))
                         .glassEffect(.clear.tint(Sky.tint(kind, night).opacity(0.10)), in: .rect(cornerRadius: 22))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("На улице · \(w.hour)")
