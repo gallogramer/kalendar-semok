@@ -94,6 +94,7 @@ struct DayScreen: View {
                         ForEach(allDay) { s in
                             ShootCard(shoot: s, compact: false, conflicts: [])
                                 .onTapGesture { edit = EditTarget(shoot: s, date: d) }
+                                .swipeToDelete(s)
                         }
                     }
                 }
@@ -151,10 +152,11 @@ struct DayScreen: View {
                 ForEach(timed) { s in
                     let a = s.startMin ?? 0, b = s.endMin ?? a + 120
                     ShootCard(shoot: s, compact: (b - a) < 60, conflicts: store.conflicts(s))
+                        .onTapGesture { edit = EditTarget(shoot: s, date: d) }
+                        .swipeToDelete(s)
                         .frame(height: max(y(b) - y(a) - 4, 40), alignment: .top)
                         .padding(.leading, store.conflicts(s).isEmpty ? 48 : 96)
                         .offset(y: y(a) + 2)
-                        .onTapGesture { edit = EditTarget(shoot: s, date: d) }
                 }
                 // монтаж
                 ForEach(edits.filter { $0.editStartMin != nil }) { s in

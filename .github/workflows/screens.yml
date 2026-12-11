@@ -76,6 +76,10 @@ jobs:
           sleep 5
           xcrun simctl io $U screenshot shots/montage_day.png
           xcrun simctl terminate $U ru.slava.semki || true
+          xcrun simctl launch $U ru.slava.semki -demo YES -startTab 1 -demoSwipe YES -AppleLanguages "(ru)" -AppleLocale ru_RU
+          sleep 6
+          xcrun simctl io $U screenshot shots/swipe_delete.png
+          xcrun simctl terminate $U ru.slava.semki || true
           xcrun simctl launch $U ru.slava.semki -demo YES -startTab 1 -AppleLanguages "(ru)" -AppleLocale ru_RU
           sleep 5
           xcrun simctl io $U screenshot shots/montage_period.png

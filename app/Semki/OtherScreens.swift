@@ -61,6 +61,7 @@ struct PeriodScreen: View {
                                     ForEach(ss) { s in
                                         ShootCard(shoot: s, compact: false, conflicts: store.conflicts(s))
                                             .onTapGesture { edit = EditTarget(shoot: s, date: d) }
+                                            .swipeToDelete(s)
                                     }
                                     ForEach(ds) { s in
                                         DeadlineBadge(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
