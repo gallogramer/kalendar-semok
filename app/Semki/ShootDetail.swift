@@ -88,6 +88,7 @@ struct ShootDetail: View {
 
             if let w = store.weather(for: s) {
                 WeatherCard(w: w)
+                    .padding(.horizontal, -12)
             }
 
             // люди и группа

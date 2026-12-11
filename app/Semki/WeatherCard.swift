@@ -13,28 +13,28 @@ struct WeatherCard: View {
     }
 
     var body: some View {
-        // как на референсах: фото погоды, по центру матовая стеклянная карточка с окошком значка
+        // размеры сняты с референсов (кадр 1200×1500) и заданы долями ширины W
         GeometryReader { g in
             let W = g.size.width, H = g.size.height
-            let cw = min(W * 0.44, 190)
+            let cw = W * 0.325, ch = W * 0.554
             ZStack {
                 Text(w.word.uppercased())
-                    .font(.system(size: 22, weight: .bold))
-                    .position(x: W / 2, y: H * 0.11)
-                card(cw)
-                    .position(x: W / 2, y: H * 0.46)
+                    .font(.system(size: max(W * 0.033, 13), weight: .bold))
+                    .tracking(0.3)
+                    .position(x: W / 2, y: H * 0.131)
+                card(W: W, cw: cw, ch: ch)
+                    .position(x: W / 2, y: H * 0.486)
                 Text("Погода на съёмке")
-                    .font(.system(size: 22, weight: .bold))
-                    .position(x: W / 2, y: H * 0.81)
+                    .font(.system(size: max(W * 0.032, 13), weight: .bold))
+                    .position(x: W / 2, y: H * 0.748)
                 Text(details)
-                    .font(.system(size: 12))
+                    .font(.system(size: max(W * 0.016, 9)))
                     .multilineTextAlignment(.center)
-                    .opacity(0.9)
-                    .frame(width: W - 48)
-                    .position(x: W / 2, y: H * 0.91)
+                    .lineSpacing(1)
+                    .frame(width: W * 0.8)
+                    .position(x: W / 2, y: H * 0.955)
             }
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.18), radius: 4)
             .frame(width: W, height: H)
             .background {
                 Image(uiImage: UIImage(named: "wx_\(photo).jpg") ?? UIImage())
@@ -42,37 +42,43 @@ struct WeatherCard: View {
                     .frame(width: W, height: H).clipped()
             }
         }
-        .aspectRatio(0.75, contentMode: .fit)
+        .aspectRatio(0.8, contentMode: .fit)
         .clipShape(.rect(cornerRadius: 28))
     }
 
-    private func card(_ cw: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                WeatherIcon(kind: kind, night: night)
-                    .scaleEffect(cw / 250)
-                    .frame(width: cw - 10, height: cw * 0.82)
-                Text("На улице")
-                    .font(.system(size: 14, weight: .bold))
-                    .padding(.leading, 16).padding(.top, 14)
-            }
-            .frame(width: cw - 10, height: cw * 0.82)
-            .glassEffect(.regular.tint(.black.opacity(0.35)), in: .rect(cornerRadius: 26))
-            .padding(5)
+    /// матовая стеклянная карточка: настоящее стекло системы (блики, объём, преломление фона)
+    private func card(W: CGFloat, cw: CGFloat, ch: CGFloat) -> some View {
+        let inset = W * 0.0067, winH = W * 0.263
+        return GlassEffectContainer {
+            ZStack(alignment: .top) {
+                // окно со значком — стекло темнее и плотнее
+                ZStack(alignment: .topLeading) {
+                    WeatherIcon(kind: kind, night: night)
+                        .scaleEffect((cw - 2 * inset) / 250)
+                        .frame(width: cw - 2 * inset, height: winH)
+                        .offset(y: winH * 0.08)
+                    Text("На улице")
+                        .font(.system(size: max(W * 0.02, 9), weight: .bold))
+                        .padding(.leading, W * 0.034).padding(.top, W * 0.03)
+                }
+                .frame(width: cw - 2 * inset, height: winH)
+                .clipShape(.rect(cornerRadius: W * 0.042))
+                .glassEffect(.regular.tint(.black.opacity(0.32)), in: .rect(cornerRadius: W * 0.042))
+                .padding(.top, inset)
 
-            Text(deg(w.temp))
-                .font(.system(size: cw * 0.36, weight: .ultraLight))
-                .monospacedDigit()
-                .padding(.top, cw * 0.1)
-            Spacer(minLength: 0)
-            if let lo = w.lo, let hi = w.hi {
-                Text("мин \(deg(lo))   макс \(deg(hi))")
-                    .font(.system(size: 14))
-                    .padding(.bottom, cw * 0.1)
+                Text(deg(w.temp))
+                    .font(.system(size: W * 0.125, weight: .thin))
+                    .monospacedDigit()
+                    .position(x: cw / 2, y: W * 0.382)
+                if let lo = w.lo, let hi = w.hi {
+                    Text("мин \(deg(lo))   макс \(deg(hi))")
+                        .font(.system(size: max(W * 0.02, 9)))
+                        .position(x: cw / 2, y: W * 0.515)
+                }
             }
+            .frame(width: cw, height: ch)
+            .glassEffect(.clear.tint(.white.opacity(0.04)), in: .rect(cornerRadius: W * 0.05))
         }
-        .frame(width: cw, height: cw * 1.62)
-        .glassEffect(.regular.tint(.white.opacity(0.06)), in: .rect(cornerRadius: 32))
     }
 
     private var details: String {
