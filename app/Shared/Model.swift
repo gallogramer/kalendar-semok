@@ -18,9 +18,10 @@ struct Shoot: Codable, Identifiable, Hashable {
     var editEnd: String? = nil
     var venue: String? = nil         // "in" помещение, "out" улица
     var grp: String? = nil           // группа (например, заказчик)
+    var checked: [String]? = nil     // пункты сборов, отмеченные галочкой
 
     enum CodingKeys: String, CodingKey {
-        case id, date, start, end, title, kind, place, client, gear, note, color, deadline, venue, grp
+        case id, date, start, end, title, kind, place, client, gear, note, color, deadline, venue, grp, checked
         case editDate = "edit_date", editStart = "edit_start", editEnd = "edit_end"
     }
 
@@ -106,7 +107,22 @@ struct CalendarResponse: Codable {
     var kinds: [String]? = nil
     var weather: [String: Weather]? = nil
     var groups: [ShootGroup]? = nil
+    var prep: [String]? = nil
 }
+
+/// Количество одинаковых предметов хранится прямо в названии: «Аккумулятор ×4».
+enum Qty {
+    static func split(_ s: String) -> (name: String, n: Int) {
+        if let r = s.range(of: " ×", options: .backwards), let n = Int(s[r.upperBound...]), n > 0 {
+            return (String(s[..<r.lowerBound]), n)
+        }
+        return (s, 1)
+    }
+    static func join(_ name: String, _ n: Int) -> String { n > 1 ? "\(name) ×\(n)" : name }
+    static func name(_ s: String) -> String { split(s).name }
+}
+
+struct CheckedBody: Codable { var checked: [String] }
 
 /// Группа съёмок (например, один заказчик) со своим цветом.
 struct ShootGroup: Codable, Hashable, Identifiable {
@@ -203,4 +219,6 @@ enum DateUtil {
 let shootKinds = ["Портрет", "Репортаж", "Свадьба", "Love story", "Семейная", "Предметка",
                   "Клип", "Интервью", "Контент", "Мероприятие", "Бэкстейдж", "Другое"]
 let defaultKinds = shootKinds
+let defaultPrep = ["Зарядить аккумуляторы", "Освободить карты памяти", "Зарядить свет", "Протереть объективы",
+                   "Проверить настройки камеры", "Зарядить телефон и пауэрбанк", "Посмотреть дорогу и погоду"]
 let gearPresets = ["35 мм", "50 мм", "85 мм", "24–70", "70–200", "Свет", "Софтбокс", "Стаб", "Петлички", "Рекордер", "Дрон", "Штатив", "Доп. акб", "Карты"]

@@ -14,6 +14,9 @@ struct HomeScreen: View {
                 ScrollView {
                     VStack(spacing: 18) {
                         StatusPanel()
+                        if let s = store.prepFocus {
+                            PrepBanner(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+                        }
                         MonthCard(month: $month, selected: $nav.selected)
                         dayList
                     }
@@ -106,6 +109,41 @@ struct HomeScreen: View {
                 }
             }
         }
+    }
+}
+
+/// Плашка «сборы» на главном: ближайшая съёмка и сколько уже собрано.
+struct PrepBanner: View {
+    let shoot: Shoot
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        let c = store.checkedCount(shoot)
+        let ready = c.done == c.all
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().stroke(.white.opacity(0.15), lineWidth: 4)
+                Circle().trim(from: 0, to: CGFloat(c.done) / CGFloat(max(c.all, 1)))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: ready ? "checkmark" : "bag.fill").font(.callout.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+            .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text((DateUtil.isToday(shoot.day) ? "Сегодня" : "Завтра") + (shoot.start.map { " в \($0)" } ?? "") + " · сборы")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(shoot.title).font(.headline).lineLimit(1)
+            }
+            Spacer()
+            Text(ready ? "готово" : "\(c.done) из \(c.all)")
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .foregroundStyle(ready ? Theme.accent : .primary)
+            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+        }
+        .padding(16)
+        .contentShape(.rect)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
     }
 }
 

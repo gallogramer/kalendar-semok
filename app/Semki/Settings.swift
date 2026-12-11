@@ -162,6 +162,8 @@ struct SettingsScreen: View {
 
                         linkRow("gear", icon: "camera.aperture", title: "Моя техника", subtitle: Self.short(store.gearPark))
 
+                        linkRow("prep", icon: "checklist", title: "Подготовка к съёмке", subtitle: Self.short(store.prep))
+
                         linkRow("groups", icon: "folder.fill", title: "Группы съёмок", subtitle: groupsSubtitle)
 
                         linkRow("kinds", icon: "film.stack", title: "Типы съёмок", subtitle: Self.short(store.kinds))
@@ -248,7 +250,7 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Настройки")
             .navigationDestination(for: String.self) { v in
-                if v == "gear" { GearScreen() } else if v == "kinds" { GearScreen(kinds: true) } else if v == "groups" { GroupsScreen() } else { ScheduleScreen() }
+                if v == "gear" { GearScreen() } else if v == "kinds" { GearScreen(kinds: true) } else if v == "prep" { GearScreen(prep: true) } else if v == "groups" { GroupsScreen() } else { ScheduleScreen() }
             }
             .sheet(isPresented: $showSetup) { SetupView().environmentObject(store) }
             .onChange(of: pick) { _, item in
@@ -269,6 +271,7 @@ struct SettingsScreen: View {
                 if UserDefaults.standard.bool(forKey: "openPairs") && path.isEmpty { path = ["pairs"] }
                 if UserDefaults.standard.bool(forKey: "openGear") && path.isEmpty { path = ["gear"] }
                 if UserDefaults.standard.bool(forKey: "openKinds") && path.isEmpty { path = ["kinds"] }
+                if UserDefaults.standard.bool(forKey: "openPrep") && path.isEmpty { path = ["prep"] }
                 if UserDefaults.standard.bool(forKey: "openGroups") && path.isEmpty { path = ["groups"] }
             }
         }
@@ -384,47 +387,92 @@ struct SettingsScreen: View {
 /// Список, который Слава правит сам: техника или типы съёмок (общие с ботом).
 struct GearScreen: View {
     var kinds = false
+    var prep = false
     @EnvironmentObject var store: Store
     @State private var items: [String] = []
     @State private var newItem = ""
+
+    private var gear: Bool { !kinds && !prep }
 
     var body: some View {
         List {
             Section {
                 HStack {
-                    TextField(kinds ? "Добавить: подкаст, рилс, каталог…" : "Добавить: камера, объектив, свет…", text: $newItem)
+                    TextField(kinds ? "Добавить: подкаст, рилс, каталог…" : prep ? "Добавить: проверить звук, взять воду…"
+                                                                              : "Добавить: камера, объектив, свет…", text: $newItem)
                         .onSubmit(add)
                     Button(action: add) { Image(systemName: "plus.circle.fill").font(.title2) }
                         .disabled(newItem.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {
                 Text(kinds ? "Эти типы показываются плашками в карточке съёмки и кнопками в боте. Порядок — перетаскиванием, удалить — смахни влево."
-                           : "Из этого списка выбираешь «что взять» в карточке съёмки и в боте. Порядок — перетаскиванием, удалить — смахни влево.")
+                     : prep ? "Этот список попадает в сборы каждой съёмки вместе с её техникой. Накануне в 19:00 придёт напоминание в приложении и в боте с галочками."
+                            : "Сколько у тебя одинаковых предметов — кнопками − и +. Из этого списка выбираешь «что взять» в карточке съёмки и в боте.")
             }
-            Section((kinds ? "Мои типы · " : "Моя техника · ") + "\(items.count)") {
-                ForEach(items, id: \.self) { Text($0) }
-                    .onDelete { items.remove(atOffsets: $0); push() }
-                    .onMove { items.move(fromOffsets: $0, toOffset: $1); push() }
+            Section((kinds ? "Мои типы · " : prep ? "Подготовка · " : "Моя техника · ") + "\(items.count)") {
+                ForEach(Array(items.enumerated()), id: \.element) { i, it in
+                    if gear { gearRow(i, it) } else { Text(it) }
+                }
+                .onDelete { items.remove(atOffsets: $0); push() }
+                .onMove { items.move(fromOffsets: $0, toOffset: $1); push() }
             }
             Section {
-                Button("Вернуть стандартный список") { items = kinds ? defaultKinds : gearPresets; push() }
+                Button("Вернуть стандартный список") { items = kinds ? defaultKinds : prep ? defaultPrep : gearPresets; push() }
                     .foregroundStyle(.secondary)
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .navigationTitle(kinds ? "Типы съёмок" : "Моя техника")
+        .navigationTitle(kinds ? "Типы съёмок" : prep ? "Подготовка к съёмке" : "Моя техника")
         .toolbar { EditButton() }
-        .onAppear { items = kinds ? store.kinds : store.gearPark }
+        .onAppear { items = kinds ? store.kinds : prep ? store.prep : store.gearPark }
+    }
+
+    /// Строка техники: название и количество одинаковых предметов.
+    private func gearRow(_ i: Int, _ it: String) -> some View {
+        let q = Qty.split(it)
+        return HStack {
+            Text(q.name)
+            Spacer()
+            QtyStepper(n: q.n, min: 1) { n in
+                guard i < items.count else { return }
+                items[i] = Qty.join(q.name, n); push()
+            }
+        }
     }
 
     private func add() {
         let g = newItem.trimmingCharacters(in: .whitespaces)
-        guard !g.isEmpty, !items.contains(where: { $0.lowercased() == g.lowercased() }) else { newItem = ""; return }
+        guard !g.isEmpty, !items.contains(where: { Qty.name($0).lowercased() == Qty.name(g).lowercased() }) else { newItem = ""; return }
         items.append(g); newItem = ""; push()
     }
 
-    private func push() { Task { kinds ? await store.saveKinds(items) : await store.saveGear(items) } }
+    private func push() {
+        Task {
+            if kinds { await store.saveKinds(items) } else if prep { await store.savePrep(items) } else { await store.saveGear(items) }
+        }
+    }
+}
+
+/// Компактный счётчик «− 4 +».
+struct QtyStepper: View {
+    let n: Int
+    var min: Int = 1
+    let set: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { set(n - 1) } label: { Image(systemName: "minus").frame(width: 28, height: 28) }
+                .disabled(n <= min)
+            Text("\(n)").font(.body.monospacedDigit().weight(.semibold)).frame(minWidth: 22)
+            Button { set(n + 1) } label: { Image(systemName: "plus").frame(width: 28, height: 28) }
+                .disabled(n >= 99)
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 4)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .sensoryFeedback(.selection, trigger: n)
+    }
 }
 
 

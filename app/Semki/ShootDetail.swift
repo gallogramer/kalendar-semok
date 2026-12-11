@@ -5,7 +5,7 @@ import SwiftUI
 struct ShootSheet: View {
     let target: EditTarget
     @EnvironmentObject var store: Store
-    @State private var editing = false
+    @State private var editing = UserDefaults.standard.bool(forKey: "editMode")   // для снимков экрана
 
     var body: some View {
         if target.shoot == nil || editing {
@@ -23,6 +23,7 @@ struct ShootDetail: View {
     let onEdit: () -> Void
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
+    @State private var detent: PresentationDetent = UserDefaults.standard.bool(forKey: "sheetLarge") ? .large : .medium
 
     /// свежая версия из загруженных данных
     private var s: Shoot? {
@@ -51,7 +52,7 @@ struct ShootDetail: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
     }
 
@@ -98,12 +99,9 @@ struct ShootDetail: View {
                 }
             }
 
-            // техника
-            if !s.gear.isEmpty {
-                block {
-                    Label("Что взять", systemImage: "bag.fill").font(.subheadline.weight(.semibold))
-                    FlowChips(items: s.gear)
-                }
+            // сборы: техника этой съёмки + общая подготовка, с галочками
+            if !store.checklist(s).isEmpty {
+                PrepChecklist(shoot: s)
             }
 
             // сдача и монтаж
@@ -165,6 +163,74 @@ struct ShootDetail: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassEffect(.regular, in: .rect(cornerRadius: 22))
+    }
+}
+
+/// Сборы на съёмку: что взять и что проверить. Галочки общие с ботом.
+struct PrepChecklist: View {
+    let shoot: Shoot
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        let cnt = store.checkedCount(shoot)
+        let done = Set(shoot.checked ?? [])
+        let take = shoot.gear
+        let check = store.checklist(shoot).filter { !take.contains($0) }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("Сборы", systemImage: "bag.fill").font(.headline)
+                Spacer()
+                Text(cnt.done == cnt.all ? "всё готово" : "\(cnt.done) из \(cnt.all)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(cnt.done == cnt.all ? Theme.accent : .secondary)
+            }
+            ProgressView(value: Double(cnt.done), total: Double(max(cnt.all, 1)))
+                .tint(Theme.accent)
+            if !take.isEmpty {
+                section("Взять", take, done)
+            }
+            if !check.isEmpty {
+                section("Проверить", check, done)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .sensoryFeedback(.selection, trigger: shoot.checked ?? [])
+    }
+
+    private func section(_ title: String, _ items: [String], _ done: Set<String>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary).tracking(0.8)
+                .padding(.top, 4).padding(.bottom, 2)
+            ForEach(items, id: \.self) { it in
+                let on = done.contains(it)
+                let q = Qty.split(it)
+                Button {
+                    Task { await store.toggleCheck(it, in: shoot) }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(on ? Theme.accent : .secondary)
+                            .contentTransition(.symbolEffect(.replace))
+                        Text(q.name)
+                            .strikethrough(on, color: .secondary)
+                            .foregroundStyle(on ? .secondary : .primary)
+                        Spacer()
+                        if q.n > 1 {
+                            Text("×\(q.n)")
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .padding(.horizontal, 8).padding(.vertical, 2)
+                                .glassEffect(.regular, in: .capsule)
+                        }
+                    }
+                    .padding(.vertical, 7)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 

@@ -177,15 +177,38 @@ struct ShootEditor: View {
                     Text(colorHex.isEmpty ? (grp.isEmpty ? "Цвет — по типу съёмки." : "Цвет — как у группы «\(grp)».")
                                           : "Свой цвет этой съёмки. «Авто» — вернуть цвет группы или типа.")
                 }
-                Section("Что взять") {
-                    ChipFlow(items: store.gearPark + gear.filter { !store.gearPark.contains($0) }, selected: gear) { g in
-                        if let i = gear.firstIndex(of: g) { gear.remove(at: i) } else { gear.append(g) }
+                Section {
+                    let parkNames = store.gearPark.map(Qty.name)
+                    ChipFlow(items: parkNames + gear.map(Qty.name).filter { !parkNames.contains($0) },
+                             selected: gear.map(Qty.name)) { g in
+                        if let i = gear.firstIndex(where: { Qty.name($0) == g }) {
+                            gear.remove(at: i)
+                        } else {
+                            // по умолчанию берём всё, что есть: у кого 4 аккумулятора — сразу ×4
+                            let owned = store.gearPark.first { Qty.name($0) == g }.map { Qty.split($0).n } ?? 1
+                            gear.append(Qty.join(g, owned))
+                        }
+                    }
+                    ForEach(Array(gear.enumerated()), id: \.element) { i, it in
+                        let q = Qty.split(it)
+                        HStack {
+                            Text(q.name)
+                            Spacer()
+                            QtyStepper(n: q.n, min: 1) { n in
+                                guard i < gear.count else { return }
+                                gear[i] = Qty.join(q.name, n)
+                            }
+                        }
                     }
                     HStack {
                         TextField("добавить своё", text: $newGear)
                             .onSubmit(addGear)
                         Button("Добавить", action: addGear).disabled(newGear.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
+                } header: {
+                    Text("Что взять")
+                } footer: {
+                    Text("Количество — кнопками − и +. Накануне съёмки всё это попадёт в сборы с галочками.")
                 }
                 Section("Сдача и монтаж") {
                     Toggle(isOn: $hasDeadline.animation()) { Label("Дедлайн", systemImage: "flag.checkered") }
@@ -354,7 +377,7 @@ struct ShootEditor: View {
 
     private func addGear() {
         let g = newGear.trimmingCharacters(in: .whitespaces)
-        guard !g.isEmpty, !gear.contains(g) else { return }
+        guard !g.isEmpty, !gear.contains(where: { Qty.name($0) == Qty.name(g) }) else { return }
         gear.append(g)
         newGear = ""
     }

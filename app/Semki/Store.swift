@@ -15,6 +15,8 @@ final class Store: ObservableObject {
     /// Своя техника (Настройки → Моя техника), общая с ботом.
     @Published var gearPark: [String] = gearPresets
     @Published var kinds: [String] = shootKinds
+    /// Что проверить накануне каждой съёмки (Настройки → Подготовка), общее с ботом.
+    @Published var prep: [String] = defaultPrep
     @Published var weather: [String: Weather] = [:]
     @Published var groups: [ShootGroup] = [] {
         didSet { Theme.groupColors = Dictionary(groups.map { ($0.name, $0.color) }, uniquingKeysWith: { a, _ in a }) }
@@ -37,6 +39,8 @@ final class Store: ObservableObject {
 
     private func loadDemo() {
         let t = DateUtil.today()
+        gearPark = ["Вторая камера", "24–70", "35 мм", "50 мм", "85 мм", "70–200", "Свет ×2", "Стаб", "Штатив",
+                    "Петлички ×2", "Аккумулятор ×6", "Карта памяти ×4", "Дрон", "Отражатель"]
         func k(_ n: Int) -> String { DateUtil.key(DateUtil.add(n, to: t)) }
         shoots = [
             Shoot(id: 1, date: k(0), start: "19:00", end: "21:00", title: "Портрет · Аня", kind: "Портрет",
@@ -44,7 +48,7 @@ final class Store: ObservableObject {
             Shoot(id: 2, date: k(0), start: "13:10", end: "13:40", title: "Бэкстейдж · Студия", kind: "Бэкстейдж",
                   place: "Студия Лофт", client: "", gear: ["35 мм"], note: "", color: nil),
             Shoot(id: 3, date: k(1), start: "17:00", end: "21:00", title: "Клип · Хаски", kind: "Клип",
-                  place: "Хлебозавод", client: "Хаски", gear: ["Стаб", "24–70", "Свет", "Петлички"], note: "Взять дым-машину", color: nil,
+                  place: "Хлебозавод", client: "Хаски", gear: ["Стаб", "24–70", "Свет ×2", "Петлички ×2", "Аккумулятор ×4"], note: "Взять дым-машину", color: nil,
                   deadline: k(6), editDate: k(2), editStart: "15:00", editEnd: "19:00"),
             Shoot(id: 4, date: k(2), start: "12:00", end: "14:00", title: "Интервью · Марат", kind: "Интервью",
                   place: "Офис ВМ", client: "Марат", gear: ["Вторая камера", "Петлички", "Рекордер"], note: "", color: nil,
@@ -62,6 +66,7 @@ final class Store: ObservableObject {
                             title: "Love story · Катя и Миша", kind: "Love story", place: "Нескучный сад",
                             client: "Катя и Миша", gear: ["50 мм", "85 мм", "Отражатель"], note: "", color: nil, venue: "out"))
         shoots[0].venue = "out"
+        shoots[2].checked = ["Стаб", "24–70", "Зарядить аккумуляторы"]
         shoots[2].grp = "Хаски"; shoots[3].grp = "ВМ"
         groups = [ShootGroup(name: "Хаски", color: "#FF9F43"), ShootGroup(name: "ВМ", color: "#5DADEC")]
         weather = ["1": Weather(icon: "🌨", word: "снег", temp: -6, feels: -11, wind: 4, rain: 60, hour: "19:00",
@@ -136,6 +141,7 @@ final class Store: ObservableObject {
             week = r.week
             if let g = r.gear_park, !g.isEmpty { gearPark = g }
             if let k = r.kinds, !k.isEmpty { kinds = k }
+            if let p = r.prep { prep = p }
             weather = r.weather ?? [:]
             groups = r.groups ?? []
             lastSync = Date()
@@ -199,6 +205,55 @@ final class Store: ObservableObject {
     /// Съёмки группы — для экрана группы.
     func shoots(inGroup g: String) -> [Shoot] {
         shoots.filter { $0.grp == g }.sorted { ($0.date, $0.start ?? "") < ($1.date, $1.start ?? "") }
+    }
+
+    func savePrep(_ items: [String]) async {
+        prep = items
+        guard !demo else { return }
+        do {
+            _ = try await request("/api/prep", method: "PUT", body: try JSONEncoder().encode(GearBody(items: items)))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Сборы на съёмку: сначала техника этой съёмки (с количеством), потом общая подготовка.
+    func checklist(_ s: Shoot) -> [String] {
+        var out: [String] = []
+        for x in s.gear + prep where !out.contains(x) { out.append(x) }
+        return out
+    }
+
+    func checkedCount(_ s: Shoot) -> (done: Int, all: Int) {
+        let items = checklist(s), done = Set(s.checked ?? [])
+        return (items.filter { done.contains($0) }.count, items.count)
+    }
+
+    /// Отметить / снять галочку. Сразу на экране, потом на сервере.
+    func toggleCheck(_ item: String, in s: Shoot) async {
+        guard let i = shoots.firstIndex(where: { $0.id == s.id }) else { return }
+        var done = shoots[i].checked ?? []
+        if let j = done.firstIndex(of: item) { done.remove(at: j) } else { done.append(item) }
+        shoots[i].checked = done
+        guard !demo else { return }
+        do {
+            _ = try await request("/api/shoots/\(s.id)", method: "PATCH", body: try JSONEncoder().encode(CheckedBody(checked: done)))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Ближайшие съёмки, к которым пора собираться: сегодня (ещё не началась) и завтра.
+    var upcomingPrep: [Shoot] {
+        let today = DateUtil.today(), now = DateUtil.nowMinutes()
+        return (shoots(on: today).filter { ($0.startMin ?? 24 * 60) > now } + shoots(on: DateUtil.add(1, to: today)))
+            .filter { !checklist($0).isEmpty }
+    }
+
+    /// Одна плашка на главном: ближайшая несобранная съёмка, а если всё собрано — ближайшая.
+    var prepFocus: Shoot? {
+        let list = upcomingPrep
+        return list.first { let c = checkedCount($0); return c.done < c.all } ?? list.first
     }
 
     func saveKinds(_ items: [String]) async {
@@ -322,6 +377,7 @@ final class Store: ObservableObject {
         shoots = r.shoots; pairs = r.pairs; bells = r.bells; week = r.week
         if let g = r.gear_park, !g.isEmpty { gearPark = g }
         if let k = r.kinds, !k.isEmpty { kinds = k }
+        if let p = r.prep { prep = p }
         weather = r.weather ?? [:]
         groups = r.groups ?? []
     }
@@ -343,6 +399,20 @@ final class Store: ObservableObject {
             var comps = DateUtil.cal.dateComponents([.year, .month, .day], from: s.day)
             comps.hour = m / 60; comps.minute = m % 60
             guard let start = DateUtil.cal.date(from: comps) else { continue }
+            // накануне в 19:00 — собрать вещи
+            var pc = DateUtil.cal.dateComponents([.year, .month, .day], from: DateUtil.add(-1, to: s.day))
+            pc.hour = 19
+            if let fire = DateUtil.cal.date(from: pc), fire > now, fire < now.addingTimeInterval(30 * 86400) {
+                let items = checklist(s)
+                let content = UNMutableNotificationContent()
+                content.title = "🎒 Сборы на завтра: \(s.title)"
+                content.body = (s.gear.isEmpty ? "" : "Взять: " + s.gear.joined(separator: ", ") + "\n")
+                    + "Всего пунктов: \(items.count). Открой съёмку и отмечай, что готово."
+                content.sound = .default
+                let fc = DateUtil.cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                try? await c.add(UNNotificationRequest(identifier: "prep\(s.id)", content: content,
+                                                       trigger: UNCalendarNotificationTrigger(dateMatching: fc, repeats: false)))
+            }
             var marks: [(Int, String)] = []
             if Prefs.flag("remind2h") { marks.append((-2 * 3600, "через 2 часа")) }
             if Prefs.flag("remindDay") { marks.append((-24 * 3600, "завтра")) }

@@ -25,6 +25,39 @@ def kinds() -> list[str]:
 def gear_park() -> list[str]:
     """Техника Славы — общий список с приложением (Настройки → Моя техника)."""
     return db.get("gear_park", db.DEFAULT_GEAR) or db.DEFAULT_GEAR
+
+
+def prep_list() -> list[str]:
+    """Что проверить накануне каждой съёмки — общий список с приложением (Настройки → Подготовка)."""
+    return db.get("prep", db.DEFAULT_PREP) or []
+
+
+def checklist(s: dict) -> list[str]:
+    """Сборы на съёмку: сначала техника этой съёмки (с количеством), потом общая подготовка."""
+    out = []
+    for x in list(s.get("gear") or []) + prep_list():
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def checklist_text(s: dict) -> str:
+    items, done = checklist(s), set(s.get("checked") or [])
+    n = sum(1 for x in items if x in done)
+    when = sch.human_date(date.fromisoformat(s["date"])) + (f", {s['start']}" if s.get("start") else "")
+    head = f"🎒 <b>Сборы: {s['title']}</b>\n🗓 {when}" + (f"\n📍 {s['place']}" if s.get("place") else "")
+    tail = "\n\n✅ Всё собрано!" if items and n == len(items) else f"\n\nСобрано {n} из {len(items)}. Нажимай, что готово."
+    return head + tail
+
+
+def kb_checklist(s: dict):
+    done = set(s.get("checked") or [])
+    gear = set(s.get("gear") or [])
+    rows = [[B(text=("✅ " if x in done else "⬜ ") + x, callback_data=f"ck:{s['id']}:{i}")]
+            for i, x in enumerate(checklist(s))]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 DURS = [(30, "30 мин"), (60, "1 ч"), (90, "1,5 ч"), (120, "2 ч"), (180, "3 ч"), (240, "4 ч"),
         (360, "6 ч"), (0, "без конца")]
 MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь",
@@ -726,6 +759,38 @@ async def cb_wizard(c: CallbackQuery):
     await c.answer()
 
 
+@router.callback_query(F.data.startswith("ck:"))
+async def cb_check(c: CallbackQuery):
+    _, sid, i = c.data.split(":")
+    s = db.get_shoot(int(sid))
+    if not s:
+        await c.answer("Съёмки уже нет")
+        return
+    items = checklist(s)
+    i = int(i)
+    if i >= len(items):
+        await c.answer("Список поменялся")
+        await c.message.edit_text(checklist_text(s), parse_mode="HTML", reply_markup=kb_checklist(s))
+        return
+    done = list(s.get("checked") or [])
+    x = items[i]
+    done.remove(x) if x in done else done.append(x)
+    s = db.update_shoot(s["id"], {"checked": done})
+    await c.answer()
+    await c.message.edit_text(checklist_text(s), parse_mode="HTML", reply_markup=kb_checklist(s))
+
+
+@router.message(Command("prep"))
+async def cmd_prep(m: Message):
+    """Сборы на ближайшие съёмки (сегодня и завтра)."""
+    t = sch.today()
+    shoots = db.list_shoots(t.isoformat(), (t + timedelta(days=1)).isoformat())
+    if not shoots:
+        await m.answer("Сегодня и завтра съёмок нет — собирать нечего.")
+    for s in shoots:
+        await m.answer(checklist_text(s), parse_mode="HTML", reply_markup=kb_checklist(s))
+
+
 @router.callback_query(F.data.startswith("del:"))
 async def cb_del(c: CallbackQuery):
     if not owner_ok(c):
@@ -844,6 +909,17 @@ async def reminders(bot: Bot):
                             warned.append(tag)
                             db.put("resign_warned", warned)
                             break
+                # накануне в 19:00 — сборы на каждую завтрашнюю съёмку с галочками
+                if n.hour >= 19:
+                    tm = (n.date() + timedelta(days=1)).isoformat()
+                    sent = db.get("prep_sent", [])
+                    for s in db.list_shoots(tm, tm):
+                        key_p = f"{s['id']}:{tm}"
+                        if key_p not in sent and checklist(s):
+                            await bot.send_message(owner, checklist_text(s), parse_mode="HTML",
+                                                   reply_markup=kb_checklist(s))
+                            sent = (sent + [key_p])[-200:]
+                            db.put("prep_sent", sent)
                 # вечером — что завтра
                 key = ("eve", n.date())
                 if n.hour == 21 and key not in sent_digest:
@@ -867,6 +943,7 @@ async def run_bot(token: str):
         BotCommand(command="tomorrow", description="Завтра"),
         BotCommand(command="week", description="Неделя"),
         BotCommand(command="free", description="Свободные окна"),
+        BotCommand(command="prep", description="Сборы на съёмку"),
         BotCommand(command="pairs", description="Расписание пар"),
         BotCommand(command="link", description="Подписка и ключ для приложения"),
     ])

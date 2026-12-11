@@ -23,6 +23,9 @@ DEFAULT_KINDS = ["Портрет", "Репортаж", "Свадьба", "Love s
                  "Клип", "Интервью", "Контент", "Мероприятие", "Бэкстейдж", "Другое"]
 DEFAULT_GEAR = ["Вторая камера", "24–70", "35 мм", "50 мм", "85 мм", "70–200", "Свет", "Стаб",
                 "Штатив", "Петлички", "Рекордер", "Дрон", "Отражатель", "Фон"]
+# что проверить накануне каждой съёмки — Слава правит в настройках («Подготовка»)
+DEFAULT_PREP = ["Зарядить аккумуляторы", "Освободить карты памяти", "Зарядить свет", "Протереть объективы",
+                "Проверить настройки камеры", "Зарядить телефон и пауэрбанк", "Посмотреть дорогу и погоду"]
 DEFAULT_WEEK = {"1": [], "2": [], "3": [], "4": [], "5": [], "6": [], "7": []}
 
 SCHEMA = """
@@ -45,6 +48,7 @@ CREATE TABLE IF NOT EXISTS shoots (
     edit_end TEXT,                 -- 15:00
     venue TEXT DEFAULT '',         -- '' не указано, 'in' помещение, 'out' улица
     grp TEXT DEFAULT '',           -- группа съёмок (например, один заказчик)
+    checked TEXT DEFAULT '[]',     -- JSON: пункты сборов, отмеченные галочкой
     reminded INTEGER DEFAULT 0,
     created TEXT DEFAULT (datetime('now')),
     updated TEXT DEFAULT (datetime('now'))
@@ -54,10 +58,11 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 FIELDS = ["date", "start", "end", "title", "kind", "place", "client", "gear", "note", "source", "color",
-          "deadline", "edit_date", "edit_start", "edit_end", "venue", "grp"]
+          "deadline", "edit_date", "edit_start", "edit_end", "venue", "grp", "checked"]
 NULLABLE = ("start", "end", "deadline", "edit_date", "edit_start", "edit_end")
 # поля, добавленные после первого запуска: старой базе докидываем столбцы
-LATE_COLUMNS = ["deadline", "edit_date", "edit_start", "edit_end", "venue", "grp"]
+LATE_COLUMNS = ["deadline", "edit_date", "edit_start", "edit_end", "venue", "grp", "checked"]
+JSON_LISTS = ("gear", "checked")
 
 
 @contextmanager
@@ -77,7 +82,7 @@ def init():
         have = {r["name"] for r in c.execute("PRAGMA table_info(shoots)")}
         for col in LATE_COLUMNS:
             if col not in have:
-                c.execute(f"ALTER TABLE shoots ADD COLUMN {col} TEXT" + (" DEFAULT ''" if col in ("venue", "grp") else ""))
+                c.execute(f"ALTER TABLE shoots ADD COLUMN {col} TEXT" + (" DEFAULT ''" if col in ("venue", "grp") else " DEFAULT '[]'" if col == "checked" else ""))
     if get("api_token") is None:
         put("api_token", secrets.token_urlsafe(24))
     if get("bells") is None:
@@ -88,6 +93,8 @@ def init():
         put("gear_park", DEFAULT_GEAR)
     if get("kinds") is None:
         put("kinds", DEFAULT_KINDS)
+    if get("prep") is None:
+        put("prep", DEFAULT_PREP)
 
 
 def get(key, default=None):
@@ -106,10 +113,11 @@ def put(key, value):
 
 def _row(r):
     d = dict(r)
-    try:
-        d["gear"] = json.loads(d.get("gear") or "[]")
-    except ValueError:
-        d["gear"] = []
+    for k in JSON_LISTS:
+        try:
+            d[k] = json.loads(d.get(k) or "[]")
+        except ValueError:
+            d[k] = []
     return d
 
 
@@ -118,7 +126,7 @@ def _clean(data):
     for k in FIELDS:
         if k in data:
             v = data[k]
-            if k == "gear":
+            if k in JSON_LISTS:
                 v = json.dumps(v if isinstance(v, list) else [x.strip() for x in str(v or "").split(",") if x.strip()],
                                ensure_ascii=False)
             elif v == "" and k in NULLABLE:
@@ -142,7 +150,7 @@ def update_shoot(sid, data) -> dict | None:
     d = _clean(data)
     if not d:
         return get_shoot(sid)
-    sets = ",".join(f"{k}=?" for k in d) + ",updated=datetime('now'),reminded=0"
+    sets = ",".join(f"{k}=?" for k in d) + ",updated=datetime('now')" + ("" if set(d) == {"checked"} else ",reminded=0")
     with conn() as c:
         c.execute(f"UPDATE shoots SET {sets} WHERE id=?", [*d.values(), sid])
     return get_shoot(sid)

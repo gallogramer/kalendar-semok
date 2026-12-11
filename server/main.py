@@ -73,6 +73,7 @@ class ShootIn(BaseModel):
     edit_end: str | None = None
     venue: str = ""
     grp: str = ""
+    checked: list[str] = []
 
 
 class ShootPatch(BaseModel):
@@ -92,6 +93,7 @@ class ShootPatch(BaseModel):
     edit_end: str | None = None
     venue: str | None = None
     grp: str | None = None
+    checked: list[str] | None = None
 
 
 class GearPark(BaseModel):
@@ -119,7 +121,7 @@ def calendar(start: str = Query(alias="from"), end: str = Query(alias="to")):
     return {"shoots": shoots, "pairs": days,
             "bells": db.get("bells"), "week": db.get("week"), "gear_park": db.get("gear_park", db.DEFAULT_GEAR),
             "kinds": db.get("kinds", db.DEFAULT_KINDS), "weather": weather.for_shoots(shoots),
-            "groups": db.get("groups", [])}
+            "groups": db.get("groups", []), "prep": db.get("prep", db.DEFAULT_PREP)}
 
 
 class Group(BaseModel):
@@ -203,6 +205,18 @@ def put_gear(g: GearPark):
             items.append(x)
     db.put("gear_park", items[:60])
     return {"items": db.get("gear_park")}
+
+
+@app.put("/api/prep", dependencies=[Depends(auth)])
+def put_prep(g: GearPark):
+    seen, items = set(), []
+    for x in g.items:
+        x = x.strip()[:60]
+        if x and x.lower() not in seen:
+            seen.add(x.lower())
+            items.append(x)
+    db.put("prep", items[:40])
+    return {"items": db.get("prep")}
 
 
 class Resign(BaseModel):

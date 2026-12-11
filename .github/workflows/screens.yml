@@ -84,6 +84,13 @@ jobs:
           sleep 6
           xcrun simctl io $U screenshot shots/swipe_day.png
           xcrun simctl terminate $U ru.slava.semki || true
+          for V in "prep_home:-startTab 2" "prep_detail:-startTab 2 -openEditor YES -sheetLarge YES" "prep_edit:-startTab 2 -openEditor YES -editMode YES" "prep_settings:-startTab 3 -openPrep YES" "gear_qty:-startTab 3 -openGear YES"; do
+            N=${V%%:*}; A=${V#*:}
+            xcrun simctl launch $U ru.slava.semki -demo YES $A -AppleLanguages "(ru)" -AppleLocale ru_RU
+            sleep 6
+            xcrun simctl io $U screenshot shots/$N.png
+            xcrun simctl terminate $U ru.slava.semki || true
+          done
           xcrun simctl launch $U ru.slava.semki -demo YES -startTab 3 -openGroups YES -AppleLanguages "(ru)" -AppleLocale ru_RU
           sleep 6
           xcrun simctl io $U screenshot shots/groups.png
