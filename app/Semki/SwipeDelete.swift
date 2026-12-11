@@ -4,6 +4,8 @@ import SwiftUI
 /// длинный свайп до конца удаляет сразу (как в «Почте»).
 struct SwipeToDelete: ViewModifier {
     let shoot: Shoot
+    /// высота кнопки: nil — во всю карточку, иначе только верхний блок
+    var buttonHeight: CGFloat? = nil
     @EnvironmentObject var store: Store
     @State private var offset: CGFloat = 0
     @State private var open = false
@@ -22,7 +24,7 @@ struct SwipeToDelete: ViewModifier {
                 if open { Color.clear.contentShape(Rectangle()).offset(x: offset).onTapGesture { close() } }
             }
             // кнопка ровно по высоте карточки и растёт вместе со свайпом
-            .background(alignment: .trailing) {
+            .background(alignment: buttonHeight == nil ? .trailing : .topTrailing) {
                 if offset < 0 {
                     Button(role: .destructive) { remove() } label: {
                         ViewThatFits(in: .vertical) {
@@ -34,7 +36,7 @@ struct SwipeToDelete: ViewModifier {
                         }
                         .foregroundStyle(.white)
                         .frame(width: max(-offset - 6, 0))
-                        .frame(maxHeight: .infinity)
+                        .frame(maxHeight: buttonHeight ?? .infinity)
                         .background(Color.red, in: .rect(cornerRadius: 14, style: .continuous))
                         .clipped()
                     }
@@ -86,5 +88,7 @@ struct SwipeToDelete: ViewModifier {
 }
 
 extension View {
-    func swipeToDelete(_ shoot: Shoot) -> some View { modifier(SwipeToDelete(shoot: shoot)) }
+    func swipeToDelete(_ shoot: Shoot, buttonHeight: CGFloat? = nil) -> some View {
+        modifier(SwipeToDelete(shoot: shoot, buttonHeight: buttonHeight))
+    }
 }

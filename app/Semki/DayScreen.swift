@@ -155,7 +155,6 @@ struct DayScreen: View {
                         .frame(height: max(y(b) - y(a) - 4, 40))
                         .contentShape(.rect(cornerRadius: 14))
                         .onTapGesture { edit = EditTarget(shoot: s, date: d) }
-                        .swipeToDelete(s)
                         .padding(.leading, store.conflicts(s).isEmpty ? 48 : 96)
                         .offset(y: y(a) + 2)
                 }
@@ -282,6 +281,7 @@ struct TimelineShoot: View {
     let shoot: Shoot
     var compact: Bool
     var conflicts: [Pair]
+    @State private var headerH: CGFloat = 60
 
     var body: some View {
         let c = Theme.color(for: shoot)
@@ -290,8 +290,11 @@ struct TimelineShoot: View {
                 .fill(c.opacity(0.14))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(c.opacity(0.35), lineWidth: 1))
             ShootCard(shoot: shoot, compact: compact, conflicts: conflicts)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerH = $0 }
         }
         .clipShape(.rect(cornerRadius: 14, style: .continuous))
+        // кнопка «Удалить» — только по высоте верхнего блока с названием
+        .swipeToDelete(shoot, buttonHeight: headerH)
     }
 }
 
