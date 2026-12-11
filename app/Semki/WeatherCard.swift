@@ -13,84 +13,63 @@ struct WeatherCard: View {
     }
 
     var body: some View {
-        // горизонтальный блок (по макету 600×380): сверху слово, по центру широкая стеклянная карточка,
-        // слева в ней объёмный значок, справа температура; внизу подпись
+        // обычный блок той же ширины, что остальные; фото погоды — только внутри стекла
         GeometryReader { g in
-            let W = g.size.width, H = g.size.height
-            let cw = W * 0.70, ch = W * 0.30
+            let cw = g.size.width, ch = g.size.height
+            let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+            let icon = ch * iconShare
             ZStack {
-                Text(w.word.uppercased())
-                    .font(.system(size: max(W * 0.033, 13), weight: .bold))
-                    .tracking(0.3)
-                    .position(x: W / 2, y: H * 0.11)
-                card(W: W, cw: cw, ch: ch)
-                    .position(x: W / 2, y: H * 0.46)
-                Text("Погода на съёмке")
-                    .font(.system(size: max(W * 0.032, 13), weight: .bold))
-                    .position(x: W / 2, y: H * 0.80)
-                Text(details)
-                    .font(.system(size: max(W * 0.016, 9)))
-                    .multilineTextAlignment(.center)
-                    .frame(width: W * 0.8)
-                    .position(x: W / 2, y: H * 0.905)
+                WeatherIcon(kind: kind, night: night, size: icon)
+                    .shadow(color: .black.opacity(0.3), radius: 8, y: 6)
+                    .position(x: cw * 0.25, y: ch * 0.5)
+                VStack(spacing: 0) {
+                    Text(w.word.prefix(1).uppercased() + w.word.dropFirst())
+                        .font(.system(size: 13, weight: .bold))
+                    Text(deg(w.temp))
+                        .font(.system(size: 58, weight: .thin))
+                        .monospacedDigit()
+                        .padding(.leading, 10)            // знак градуса не сдвигает цифру с центра
+                        .padding(.top, 3).padding(.bottom, 5)
+                    if let lo = w.lo, let hi = w.hi {
+                        Text("мин \(deg(lo))   макс \(deg(hi))").font(.system(size: 12))
+                    }
+                    Text(details).font(.system(size: 10)).opacity(0.85).padding(.top, 3)
+                }
+                .multilineTextAlignment(.center)
+                .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
+                .frame(width: cw * 0.50)
+                .position(x: cw * 0.71, y: ch * 0.5)
             }
             .foregroundStyle(.white)
-            .frame(width: W, height: H)
+            .frame(width: cw, height: ch)
             .background {
                 Image(uiImage: UIImage(named: "wx_\(photo).jpg") ?? UIImage())
                     .resizable().scaledToFill()
-                    .frame(width: W, height: H).clipped()
+                    .frame(width: cw, height: ch)
+                    .blur(radius: 6)
+                    .brightness(-0.08)
+                    .saturation(1.2)
+                    .clipShape(shape)
             }
+            .glassEffect(.clear, in: shape)
+            .modifier(GlassRim(radius: 26, depth: 6, dark: false))
         }
-        .aspectRatio(600.0 / 380.0, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: 28))
-    }
-
-    /// широкая стеклянная карточка без отдельного окна под значком
-    private func card(W: CGFloat, cw: CGFloat, ch: CGFloat) -> some View {
-        let icon = W * iconShare * 1.4
-        return ZStack {
-            WeatherIcon(kind: kind, night: night, size: icon)
-                .shadow(color: .black.opacity(0.3), radius: 10, y: 8)
-                .position(x: cw * 0.25, y: ch * 0.5)
-            // правая колонка: всё по центру и по горизонтали, и по вертикали
-            VStack(spacing: 0) {
-                Text("На улице")
-                    .font(.system(size: max(W * 0.02, 9), weight: .bold))
-                    .opacity(0.85)
-                Text(deg(w.temp))
-                    .font(.system(size: W * 0.125, weight: .thin))
-                    .monospacedDigit()
-                    .padding(.leading, W * 0.02)      // знак градуса не сдвигает цифру с центра
-                    .padding(.top, W * 0.008)
-                    .padding(.bottom, W * 0.012)
-                if let lo = w.lo, let hi = w.hi {
-                    Text("мин \(deg(lo))   макс \(deg(hi))")
-                        .font(.system(size: max(W * 0.02, 9)))
-                }
-            }
-            .multilineTextAlignment(.center)
-            .frame(width: cw * 0.50)
-            .position(x: cw * 0.71, y: ch * 0.5)
-        }
-        .frame(width: cw, height: ch)
-        .glassEffect(.clear.tint(.white.opacity(0.04)), in: .rect(cornerRadius: W * 0.05))
-        .modifier(GlassRim(radius: W * 0.05, depth: 6, dark: false))
+        .aspectRatio(366.0 / 157.0, contentMode: .fit)
     }
 
     /// ширина значка в долях W (сняты с референсов: облако ~0.21, солнце ~0.12)
     private var iconShare: CGFloat {
         switch kind {
-        case "sun": return night ? 0.12 : 0.125
-        case "snow": return 0.17
-        case "fog": return 0.17
-        default: return 0.2
+        case "sun": return night ? 0.6 : 0.58
+        case "partly": return 0.78
+        case "snow": return 0.74
+        case "fog": return 0.72
+        default: return 0.82
         }
     }
 
     private var details: String {
-        var p = ["на \(w.hour)", "ощущается \(deg(w.feels))", "ветер \(w.wind) м/с"]
-        if let r = w.rain, r > 0 { p.append("осадки \(r)%") }
+        let p = ["ощущается \(deg(w.feels))", "ветер \(w.wind) м/с", "на \(w.hour)"]
         return p.joined(separator: " · ")
     }
 
