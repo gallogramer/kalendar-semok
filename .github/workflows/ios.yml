@@ -16,7 +16,9 @@ jobs:
           [ -n "$X" ] && sudo xcode-select -s "$X"
           xcodebuild -version
       - name: Project
-        run: brew install xcodegen && cd app && xcodegen generate
+        run: |
+          curl -sSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q /tmp/xg.zip -d /tmp/xg && XG=/tmp/xg/xcodegen/bin/xcodegen || { brew install xcodegen; XG=xcodegen; }
+          cd app && $XG generate
       - name: Build
         run: |
           cd app
