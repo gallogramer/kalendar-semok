@@ -1,0 +1,31 @@
+# имя | аргументы запуска (кроме -demo YES и языка)
+tab2|-startTab 2
+tab0|-startTab 0
+tab1|-startTab 1
+tab3|-startTab 3
+gear|-startTab 3 -openGear YES
+pairs|-startTab 3 -openPairs YES
+look1|-startTab 2 -demoLook 1
+look2|-startTab 2 -demoLook 2
+look3|-startTab 2 -demoLook 3
+look4|-startTab 2 -demoLook 4
+photo|-startTab 2 -demoPhoto YES
+montage_day|-startTab 0 -demoDay 2 -demoLook 0
+swipe_delete|-startTab 1 -demoSwipe YES
+swipe_day|-startTab 0 -demoDay 2 -demoSwipe YES
+prep_home|-startTab 2
+prep_detail|-startTab 2 -openEditor YES -sheetLarge YES
+prep_edit|-startTab 2 -openEditor YES -editMode YES
+prep_settings|-startTab 3 -openPrep YES
+groups|-startTab 3 -openGroups YES
+kinds|-startTab 3 -openKinds YES
+custom_color|-startTab 3 -demoLook 50
+home_list|-startTab 2
+detail|-startTab 2 -openShoot YES
+weather|-weatherGallery YES
+montage_period|-startTab 1
+editor|-startTab 2 -openEditor YES
+widgets_glass|-widgetPreview YES -widgetGlass YES -demoPhoto YES
+widgets|-widgetPreview YES -demoLook 0
+widgets2|-widgetPreview YES -demoLook 2
+live|-livePreview YES
