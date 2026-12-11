@@ -19,8 +19,7 @@ struct WeatherCard: View {
                     .padding(16)
             }
             .frame(height: 170)
-            .background(.black.opacity(0.18), in: .rect(cornerRadius: 26))
-            .glassEffect(.regular.tint(.black.opacity(0.08)), in: .rect(cornerRadius: 26))
+            .glassEffect(.clear.tint(.black.opacity(0.10)), in: .rect(cornerRadius: 26))
             .padding(6)
 
             Text(deg(w.temp))
@@ -156,7 +155,6 @@ private struct FrostCloud: View {
         CloudShape()
             .fill(LinearGradient(colors: [.white.opacity(0.97), hex(0xC9D3E0).opacity(0.92), hex(0x93A2B8).opacity(0.9)],
                                  startPoint: .top, endPoint: .bottom))
-            .overlay(CloudShape().stroke(.white.opacity(0.6), lineWidth: 1).blur(radius: 0.5))
             .overlay(CloudShape().fill(.white.opacity(0.35)).blur(radius: 6).mask(CloudShape()).offset(y: -6))
             .shadow(color: .black.opacity(0.25), radius: 10, y: 6)
     }
