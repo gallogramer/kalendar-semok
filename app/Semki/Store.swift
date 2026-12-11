@@ -47,7 +47,7 @@ final class Store: ObservableObject {
         shoots = [
             Shoot(id: 1, date: k(0), start: "19:00", end: "21:00", title: "Портрет · Аня", kind: "Портрет",
                   place: "Патриаршие пруды", client: "Аня", gear: ["85 мм", "Свет"], note: "Тёплый свет, пальто", color: nil),
-            Shoot(id: 2, date: k(0), start: "13:10", end: "13:40", title: "Бэкстейдж · Студия", kind: "Бэкстейдж",
+            Shoot(id: 2, date: k(0), start: "13:40", end: "16:50", title: "Кинокопия для Лехи", kind: "Бэкстейдж",
                   place: "Студия Лофт", client: "", gear: ["35 мм"], note: "", color: nil),
             Shoot(id: 3, date: k(1), start: "17:00", end: "21:00", title: "Клип · Хаски", kind: "Клип",
                   place: "Хлебозавод", client: "Хаски", gear: ["Стаб", "24–70", "Свет ×2", "Петлички ×2", "Аккумулятор ×4"], note: "Взять дым-машину", color: nil,
@@ -75,7 +75,9 @@ final class Store: ObservableObject {
                                 text: "🌨 -6° (ощущ. -11°) · снег · осадки 60%", kind: "snow", day: false, lo: -9, hi: -5),
                    "7": Weather(icon: "☁️", word: "пасмурно", temp: -4, feels: -8, wind: 3, rain: 10, hour: DateUtil.hhmm(sm),
                                 text: "☁️ -4° (ощущ. -8°) · пасмурно", kind: "cloud", day: true, lo: -7, hi: -3)]
-        week = ["1": [1, 2, 3], "2": [2, 3, 4], "3": [1, 2], "4": [3, 4, 5], "5": [1, 2, 4], "6": [], "7": []]
+        // в пробном режиме пары каждый день — чтобы на снимке всегда было видно наложение со съёмкой
+        week = demo ? Dictionary(uniqueKeysWithValues: (1...7).map { (String($0), [2, 3, 4]) })
+                    : ["1": [1, 2, 3], "2": [2, 3, 4], "3": [1, 2], "4": [3, 4, 5], "5": [1, 2, 4], "6": [], "7": []]
         lastSync = Date()
         Task { await LiveShoot.sync(shoots, pairsOn: { [weak self] d in self?.pairs(on: d) ?? [] }) }
     }

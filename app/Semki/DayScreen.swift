@@ -11,6 +11,8 @@ struct DayScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
     @State private var edit: EditTarget?
+    /// ширина колонки событий (всё, что правее подписей часов)
+    @State private var laneW: CGFloat = 300
 
     private let startHour = Prefs.dayFrom
     private let endHour = Prefs.dayTo
@@ -60,12 +62,45 @@ struct DayScreen: View {
         }
     }
 
+    /// Раскладка пересечений как в Календаре Эпл: что идёт одновременно — ровными колонками рядом,
+    /// без наездов и сдвигов. Ключ → (колонка, сколько колонок в этой группе).
+    static func lanes(_ items: [(key: String, a: Int, b: Int)]) -> [String: (col: Int, cols: Int)] {
+        var out: [String: (col: Int, cols: Int)] = [:]
+        let sorted = items.sorted { ($0.a, $0.b) < ($1.a, $1.b) }
+        var group: [(key: String, col: Int)] = []
+        var colEnds: [Int] = []
+        var groupEnd = Int.min
+        func flush() {
+            for g in group { out[g.key] = (g.col, colEnds.count) }
+            group = []; colEnds = []
+        }
+        for it in sorted {
+            if it.a >= groupEnd { flush(); groupEnd = Int.min }
+            let col = colEnds.firstIndex { $0 <= it.a } ?? colEnds.count
+            if col == colEnds.count { colEnds.append(it.b) } else { colEnds[col] = it.b }
+            group.append((it.key, col))
+            groupEnd = max(groupEnd, it.b)
+        }
+        flush()
+        return out
+    }
+
+    private let gap: CGFloat = 6
+    private func colW(_ l: (col: Int, cols: Int)?) -> CGFloat {
+        let n = CGFloat(l?.cols ?? 1)
+        return max((laneW - gap * (n - 1)) / n, 40)
+    }
+    private func colX(_ l: (col: Int, cols: Int)?) -> CGFloat {
+        48 + CGFloat(l?.col ?? 0) * (colW(l) + gap)
+    }
+
     private func y(_ minutes: Int) -> CGFloat {
         CGFloat(minutes - startHour * 60) / 60 * hourH
     }
 
     private func scrollToNow(_ proxy: ScrollViewProxy) {
-        let target = DateUtil.isToday(nav.selected) ? max(startHour, DateUtil.nowMinutes() / 60 - 1) : 9
+        let hour = UserDefaults.standard.integer(forKey: "scrollHour")   // для снимков экрана
+        let target = hour > 0 ? hour : DateUtil.isToday(nav.selected) ? max(startHour, DateUtil.nowMinutes() / 60 - 1) : 9
         DispatchQueue.main.async { withAnimation { proxy.scrollTo("h\(target)", anchor: .top) } }
     }
 
@@ -99,6 +134,11 @@ struct DayScreen: View {
                     }
                 }
             }
+            let busy: [(key: String, a: Int, b: Int)] =
+                pairs.map { ("p\($0.n)", $0.startMin, $0.endMin) }
+                + timed.map { ("s\($0.id)", $0.startMin ?? 0, $0.endMin ?? (($0.startMin ?? 0) + 120)) }
+                + edits.filter { $0.editStartMin != nil }.map { ("e\($0.id)", $0.editStartMin ?? 0, $0.editEndMin ?? 0) }
+            let lane = Self.lanes(busy)
             ZStack(alignment: .topLeading) {
                 // сетка часов
                 VStack(spacing: 0) {
@@ -110,6 +150,7 @@ struct DayScreen: View {
                                 .frame(width: 40, alignment: .trailing)
                                 .offset(y: -6)
                             Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if h == startHour { laneW = $0 } }
                         }
                         .frame(height: hourH, alignment: .top)
                         .id("h\(h)")
@@ -139,32 +180,32 @@ struct DayScreen: View {
                             Text("\(p.n) пара").font(.subheadline.weight(.semibold))
                             Text("\(p.start)–\(p.end)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "graduationcap.fill").foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        if (lane["p\(p.n)"]?.cols ?? 1) == 1 {
+                            Image(systemName: "graduationcap.fill").foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: y(p.endMin) - y(p.startMin) - 4)
+                    .frame(width: colW(lane["p\(p.n)"]), height: y(p.endMin) - y(p.startMin) - 4)
                     .glassEffect(.regular.tint(Theme.pair.opacity(0.25)), in: .rect(cornerRadius: 14))
-                    .padding(.leading, 48)
-                    .offset(y: y(p.startMin) + 2)
+                    .offset(x: colX(lane["p\(p.n)"]), y: y(p.startMin) + 2)
                 }
                 // съёмки
                 ForEach(timed) { s in
                     let a = s.startMin ?? 0, b = s.endMin ?? a + 120
-                    TimelineShoot(shoot: s, compact: (b - a) < 90, conflicts: store.conflicts(s))
-                        .frame(height: max(y(b) - y(a) - 4, 40))
+                    let l = lane["s\(s.id)"]
+                    TimelineShoot(shoot: s, compact: (b - a) < 90, conflicts: store.conflicts(s), narrow: (l?.cols ?? 1) > 1)
+                        .frame(width: colW(l), height: max(y(b) - y(a) - 4, 40))
                         .contentShape(.rect(cornerRadius: 14))
                         .onTapGesture { edit = EditTarget(shoot: s, date: d) }
-                        .padding(.leading, store.conflicts(s).isEmpty ? 48 : 96)
-                        .offset(y: y(a) + 2)
+                        .offset(x: colX(l), y: y(a) + 2)
                 }
                 // монтаж
                 ForEach(edits.filter { $0.editStartMin != nil }) { s in
                     let a = s.editStartMin ?? 0, b = s.editEndMin ?? a + 180
                     EditCard(shoot: s)
-                        .frame(height: max(y(b) - y(a) - 4, 40), alignment: .top)
-                        .padding(.leading, 48)
-                        .offset(y: y(a) + 2)
+                        .frame(width: colW(lane["e\(s.id)"]), height: max(y(b) - y(a) - 4, 40), alignment: .top)
+                        .offset(x: colX(lane["e\(s.id)"]), y: y(a) + 2)
                         .onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
                 }
                 // линия «сейчас»
@@ -233,18 +274,24 @@ struct ShootCard: View {
     let shoot: Shoot
     var compact: Bool
     var conflicts: [Pair]
+    var narrow = false
     @EnvironmentObject var store: Store
 
     var body: some View {
         let c = Theme.color(for: shoot)
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(shoot.title).font(.headline).lineLimit(1)
-                Spacer(minLength: 4)
-                if let s = shoot.start {
-                    Text(shoot.end.map { "\(s)–\($0)" } ?? s)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+        let time = shoot.start.map { s in shoot.end.map { "\(s)–\($0)" } ?? s }
+        VStack(alignment: .leading, spacing: 2) {
+            if narrow {
+                // узкая колонка рядом с парой: название в две строки, время под ним
+                Text(shoot.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                if let time { Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(shoot.title).font(.headline).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let time {
+                        Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -264,6 +311,7 @@ struct TimelineShoot: View {
     let shoot: Shoot
     var compact: Bool
     var conflicts: [Pair]
+    var narrow = false
     @State private var headerH: CGFloat = 60
 
     var body: some View {
@@ -272,7 +320,7 @@ struct TimelineShoot: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(c.opacity(0.14))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(c.opacity(0.35), lineWidth: 1))
-            ShootCard(shoot: shoot, compact: compact, conflicts: conflicts)
+            ShootCard(shoot: shoot, compact: compact, conflicts: conflicts, narrow: narrow)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerH = $0 }
         }
         .clipShape(.rect(cornerRadius: 14, style: .continuous))

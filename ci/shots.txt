@@ -31,3 +31,4 @@ widgets2|-widgetPreview YES -demoLook 2
 live|-livePreview YES
 gear_qty|-startTab 3 -openGear YES
 prep_link|-startTab 3 -openPrep YES -openPrepLink YES
+day_overlap|-startTab 0 -scrollHour 11
