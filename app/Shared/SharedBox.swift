@@ -84,7 +84,8 @@ enum SharedBox {
         guard let url = URL(string: base + "/api/calendar?from=\(from)&to=\(to)") else { return read() }
         var r = URLRequest(url: url, timeoutInterval: 12)
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        guard let (data, resp) = try? await URLSession.shared.data(for: r),
+        r.setValue("close", forHTTPHeaderField: "Connection")
+        guard let (data, resp) = try? await URLSession(configuration: .ephemeral).data(for: r),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let cal = try? JSONDecoder().decode(CalendarResponse.self, from: data) else { return read() }
         if read() == nil || dir == nil, let f = file { try? data.write(to: f, options: .atomic) }

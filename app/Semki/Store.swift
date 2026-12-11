@@ -63,6 +63,14 @@ final class Store: ObservableObject {
 
     // MARK: — сеть
 
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpMaximumConnectionsPerHost = 1
+        c.timeoutIntervalForRequest = 15
+        c.waitsForConnectivity = false
+        return URLSession(configuration: c)
+    }()
+
     private func request(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
         var base = server.trimmingCharacters(in: .whitespacesAndNewlines)
         if !base.hasPrefix("http") { base = "https://" + base }
@@ -75,7 +83,21 @@ final class Store: ObservableObject {
             r.httpBody = body
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, resp) = try await URLSession.shared.data(for: r)
+        // Каждое обращение — новое соединение: операторы глушат долгие соединения с заграницей после ~16 КБ.
+        r.setValue("close", forHTTPHeaderField: "Connection")
+        let data: Data, resp: URLResponse
+        do {
+            (data, resp) = try await Self.session.data(for: r)
+        } catch let e as URLError {
+            let msg: String
+            switch e.code {
+            case .timedOut: msg = "Сервер не ответил — мобильная сеть могла не пустить. Показываю сохранённое."
+            case .notConnectedToInternet, .networkConnectionLost: msg = "Нет интернета — показываю сохранённое."
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: msg = "Не достучаться до сервера — проверь адрес."
+            default: msg = "Ошибка связи (\(e.code.rawValue)) — показываю сохранённое."
+            }
+            throw NSError(domain: "semki", code: e.code.rawValue, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
         guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if http.statusCode == 401 { throw NSError(domain: "semki", code: 401, userInfo: [NSLocalizedDescriptionKey: "Неверный ключ — возьми новый в боте командой /link"]) }
         guard (200..<300).contains(http.statusCode) else {
