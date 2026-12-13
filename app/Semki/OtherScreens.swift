@@ -38,7 +38,7 @@ struct PeriodScreen: View {
                         }
 
                         let list = store.shoots(from: from, to: to)
-                        Text(summary(list)).font(.headline).padding(14).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white).background { PrintStyle.ink.overlay { Reel() } }.clipShape(RoundedRectangle(cornerRadius: 10))
+                        Text(summary(list)).font(.headline).padding(14).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white).bloom(.plum, 24)
 
                         ForEach(days, id: \.self) { d in
                             let ss = store.shoots(on: d)
@@ -49,7 +49,7 @@ struct PeriodScreen: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
                                         Text(DateUtil.fmt("d MMMM · EEE", d))
-                                            .font(.system(.title2, design: .serif).bold())
+                                            .font(.title2.weight(.medium))
                                             .foregroundStyle(DateUtil.isToday(d) ? Theme.accent : .primary)
                                         Spacer()
                                         if !ps.isEmpty {

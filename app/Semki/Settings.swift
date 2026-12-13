@@ -50,7 +50,7 @@ struct CustomLookCircle: View {
                 .overlay(Circle().fill(RadialGradient(colors: [c.accent, c.glow, c.base], center: .topTrailing,
                                                       startRadius: 2, endRadius: 30)).padding(5))
                 .frame(width: 44, height: 44)
-                .overlay(Circle().stroke(.black, lineWidth: on ? 2 : 0).padding(-4))
+                .overlay(Circle().stroke(.white, lineWidth: on ? 2 : 0).padding(-4))
             Text("Свой").font(.caption2).foregroundStyle(on ? .primary : .secondary)
         }
         .frame(maxWidth: .infinity)
@@ -298,7 +298,7 @@ struct SettingsScreen: View {
                             .fill(RadialGradient(colors: [l.accent, l.glow, l.base], center: .topTrailing,
                                                  startRadius: 2, endRadius: 30))
                             .frame(width: 44, height: 44)
-                            .overlay(Circle().stroke(.black, lineWidth: look == i ? 2 : 0).padding(-4))
+                            .overlay(Circle().stroke(.white, lineWidth: look == i ? 2 : 0).padding(-4))
                         Text(l.name).font(.caption2)
                             .foregroundStyle(look == i ? .primary : .secondary)
                     }
@@ -348,6 +348,15 @@ struct SettingsScreen: View {
         store.groups.isEmpty ? "Например, по заказчику — у группы свой цвет" : Self.short(store.groups.map(\.name))
     }
 
+    private func tileStyle(_ key: String) -> Bloom {
+        switch key {
+        case "gear": return .sage
+        case "prep": return .rose
+        case "groups": return .ocean
+        default: return .ember
+        }
+    }
+
     private func linkRow(_ value: String, icon: String, title: String, subtitle: String) -> some View {
         NavigationLink(value: value) {
             VStack(alignment: .leading, spacing: 7) {
@@ -355,11 +364,11 @@ struct SettingsScreen: View {
                     Image(systemName: icon).font(.title2)
                     Spacer()
                     Image(systemName: "arrow.up.right").font(.caption)
-                }.foregroundStyle(Theme.accent)
+                }.foregroundStyle(.white)
                 Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.90)).lineLimit(2)
             }.padding(14).frame(maxWidth: .infinity, minHeight: 137, alignment: .topLeading)
-            .background(.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+            .bloom(tileStyle(value), 32)
             .contentShape(.rect)
         }.buttonStyle(.plain)
     }

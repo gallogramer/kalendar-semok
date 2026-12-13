@@ -62,12 +62,12 @@ struct ShootDetail: View {
             // шапка
             VStack(alignment: .leading, spacing: 6) {
                 if !s.kind.isEmpty {
-                    Text(s.kind.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(c).tracking(1)
+                    Text(s.kind.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.white).tracking(1)
                 }
-                Text(s.title).font(.system(.largeTitle, design: .serif).bold()).fixedSize(horizontal: false, vertical: true)
-                Text(when(s)).font(.title3.monospacedDigit()).foregroundStyle(.secondary)
+                Text(s.title).font(.largeTitle.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Text(when(s)).font(.headline).foregroundStyle(.white)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(18).background(c.opacity(0.42), in: RoundedRectangle(cornerRadius: 12))
+            .frame(maxWidth: .infinity, alignment: .leading).padding(18).padding(.bottom, 16).bloom(.twilight, 34)
 
             let pc = store.conflicts(s)
             if !pc.isEmpty {

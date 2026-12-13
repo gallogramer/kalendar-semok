@@ -89,7 +89,7 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PrintDock(nav: nav) { draft = EditTarget(shoot: nil, date: nav.selected, start: nil) }
+            FloatingDock(nav: nav) { draft = EditTarget(shoot: nil, date: nav.selected, start: nil) }
         }
         .sheet(item: $draft) { item in ShootSheet(target: item).environmentObject(store).environmentObject(nav) }
         .environment(\.timeZone, DateUtil.cal.timeZone)
@@ -98,7 +98,7 @@ struct RootView: View {
         .id(look)
         .tint(Theme.accent)
         .fontWeight(.regular)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
         .onAppear {
             showSetup = !store.configured
             shareLook()
@@ -147,11 +147,11 @@ enum Theme {
         Looks.look(Prefs.int("look", 0), hsb: Prefs.d.string(forKey: "customHSB") ?? Looks.defaultHSB)
     }
     /// акцент кнопок — по выбранному фону
-    static var accent: Color { Prefs.int("look", 0) == 0 ? Color(red: 0.78, green: 0.20, blue: 0.025) : look.deep }
+    static var accent: Color { look.accent }
     /// янтарный — круглая кнопка паузы
     static let amber = Color(red: 0.78, green: 0.55, blue: 0.16)
     static var teal: Color { look.glow }
-    static let pair = Color(white: 0.43)
+    static let pair = Color(white: 0.71)
     static let due = Color(red: 0.95, green: 0.33, blue: 0.33)
 
     static let palette: [Color] = [
@@ -198,8 +198,8 @@ struct LightLeakBackground: View {
                     .frame(width: g.size.width, height: g.size.height)
                     .clipped()
                     .blur(radius: photoBlur)
-                    .overlay(Color.white.opacity(0.45 + photoDim * 0.5))
-                    .overlay(LinearGradient(colors: [.clear, .white.opacity(0.48)], startPoint: .center, endPoint: .bottom))
+                    .overlay(Color.black.opacity(photoDim))
+                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.48)], startPoint: .center, endPoint: .bottom))
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -212,8 +212,8 @@ struct LightLeakBackground: View {
         let l = Looks.look(lookIndex, hsb: customHSB)
         return TimelineView(.animation(minimumInterval: 0.2, paused: still)) { tl in
             let x = 0.8 + sin(tl.date.timeIntervalSinceReferenceDate / 12) * 0.2
-            PrintStyle.paper.overlay {
-                RadialGradient(colors: [(lookIndex == 0 ? PrintStyle.vermilion : l.glow).opacity(glowLevel * (lookIndex == 0 ? 0.09 : 0.32)), .clear], center: UnitPoint(x: CGFloat(x), y: 0), startRadius: 0, endRadius: 510)
+            Color.black.overlay {
+                RadialGradient(colors: [(lookIndex == 0 ? Color.indigo : l.glow).opacity(glowLevel * (lookIndex == 0 ? 0.09 : 0.32)), .clear], center: UnitPoint(x: CGFloat(x), y: 0), startRadius: 0, endRadius: 510)
             }
         }.ignoresSafeArea().allowsHitTesting(false)
     }

@@ -37,7 +37,7 @@ struct ShootEditor: View {
             Form {
                 Section {
                     TextField("Что снимаем", text: $title)
-                        .font(.system(.title, design: .serif).bold())
+                        .font(.title.weight(.medium))
                 }
                 .listRowBackground(Exposure())
                 Section("Когда") {

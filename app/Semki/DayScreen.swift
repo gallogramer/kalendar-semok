@@ -30,7 +30,7 @@ struct DayScreen: View {
                         }
                     }.padding(.horizontal)
                     WeekStrip(selected: $nav.selected).padding(.horizontal).padding(.vertical, 10)
-                                        ScrollViewReader { proxy in
+                    ScrollViewReader { proxy in
                         ScrollView {
                             timeline
                                 .padding(.horizontal)
@@ -87,7 +87,7 @@ struct DayScreen: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 40, alignment: .trailing)
                             .offset(y: -6)
-                        Rectangle().fill(.black.opacity(0.08)).frame(height: 0.5)
+                        Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if h == startHour { laneW = $0 } }
                     }
                     .frame(height: hourH, alignment: .top)
@@ -98,11 +98,11 @@ struct DayScreen: View {
             ForEach(Array(free.enumerated()), id: \.offset) { _, w in
                 let h = y(w.1) - y(w.0)
                 RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(.black.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                    .strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
                     .overlay(alignment: .topLeading) {
                         Label("свободно \(DateUtil.hhmm(w.0))–\(DateUtil.hhmm(w.1))", systemImage: "plus")
                             .font(.caption2)
-                            .foregroundStyle(.black.opacity(0.45))
+                            .foregroundStyle(.white.opacity(0.45))
                             .padding(8)
                     }
                     .frame(height: max(h - 4, 24))
@@ -351,19 +351,19 @@ struct WeekStrip: View {
                         let hasDue = !store.deadlines(on: d).isEmpty
                         let hasPairs = !store.pairs(on: d).isEmpty
                         VStack(spacing: 3) {
-                            Text(DateUtil.fmt("EEEEEE", d)).font(.caption2).foregroundStyle(.secondary)
+                            Text(DateUtil.fmt("EEEEEE", d)).font(.caption2).foregroundStyle(sel ? Color.black : Color.secondary)
                             Text(DateUtil.fmt("d", d))
                                 .font(.callout.weight(DateUtil.isToday(d) ? .bold : .regular))
                                 .foregroundStyle(sel ? Color.black : (DateUtil.isToday(d) ? Theme.accent : .primary))
                             HStack(spacing: 2) {
-                                Circle().fill(hasShoot ? Theme.accent : .clear).frame(width: 4, height: 4)
+                                Circle().fill(hasShoot ? (sel ? Color.black : Theme.accent) : .clear).frame(width: 4, height: 4)
                                 Circle().fill(hasPairs ? Theme.pair : .clear).frame(width: 4, height: 4)
                                 if hasDue { Circle().fill(Theme.due).frame(width: 4, height: 4) }
                             }
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .background(sel ? PrintStyle.vermilion : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                        .background(sel ? Theme.accent : Color.white.opacity(0.08), in: Capsule())
                         .onTapGesture { withAnimation(.snappy) { selected = d } }
                     }
                 }

@@ -15,7 +15,7 @@ struct HomeScreen: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         DateCover { month = nav.selected; showMonth = true }
-                        WeekStrip(selected: $nav.selected)
+                        SphereStrip()
                         StatusPanel()
                         dayList
                         if let s = store.prepFocus {
@@ -70,8 +70,8 @@ struct HomeScreen: View {
         let ss = store.shoots(on: d)
 
         return VStack(alignment: .leading, spacing: 10) {
-            Masthead(title: "План дня", code: DateUtil.fmt("dd.MM", d))
             DayTotals()
+            Masthead(title: "План дня", code: DateUtil.fmt("d MMMM", d))
             ForEach(store.deadlines(on: d)) { s in
                 DeadlineBadge(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
             }
@@ -123,7 +123,7 @@ struct PrepBanner: View {
         let ready = c.done == c.all
         HStack(spacing: 14) {
             ZStack {
-                Circle().stroke(.black.opacity(0.15), lineWidth: 4)
+                Circle().stroke(.white.opacity(0.15), lineWidth: 4)
                 Circle().trim(from: 0, to: CGFloat(c.done) / CGFloat(max(c.all, 1)))
                     .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
@@ -144,7 +144,7 @@ struct PrepBanner: View {
         }
         .padding(16)
         .contentShape(.rect)
-        .aurora(.purple, radius: 27)
+        .bloom(.plum, 30)
     }
 }
 
@@ -170,8 +170,7 @@ struct AppointmentCard: View {
             }
             Spacer(minLength: 0)
             Image(systemName: "arrow.up.right").font(.caption)
-        }.padding(.vertical, 8).contentShape(Rectangle())
-        .overlay(alignment: .bottom) { Divider() }
+        }.padding(16).aurora(c, radius: 26, power: 0.47)
     }
 
     private func duration(_ m: Int) -> String {
@@ -194,20 +193,30 @@ struct StatusPanel: View {
                     nav.selected = st.shoot.day
                     nav.tab = 0
                 } label: {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 9) {
                         HStack {
-                            Circle().fill(PrintStyle.vermilion).frame(width: 8, height: 8)
-                            Text(st.pill.uppercased()).tracking(1).font(.caption2.bold())
+                            Text(st.pill).font(.subheadline)
                             Spacer()
-                            Image(systemName: "arrow.up.right")
-                        }
-                        Text(st.title).font(.system(size: 26, weight: .bold, design: .serif)).lineLimit(2)
-                            .padding(.trailing, 26)
-                        Text(st.timer).font(.system(size: 31, weight: .medium, design: .monospaced))
-                            .contentTransition(.numericText())
-                    }.padding(19).foregroundStyle(.white)
-                    .background { PrintStyle.ink.overlay { Reel() } }
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                            Image(systemName: "arrow.up.right").font(.footnote)
+                        }.foregroundStyle(.white.opacity(0.85))
+                        Text(st.title).font(.system(size: 27, weight: .regular)).tracking(-0.8)
+                            .lineLimit(2).minimumScaleFactor(0.75)
+                        Text(DateUtil.fmt("d MMMM", st.shoot.day) + "  ·  " + (st.shoot.start ?? ""))
+                            .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                        MatrixClock(value: st.timer).frame(maxWidth: 244).padding(.top, 8)
+                            .frame(maxWidth: .infinity)
+                    }.foregroundStyle(.white).padding(.horizontal, 24)
+                        .padding(.top, 21).padding(.bottom, 36)
+                        .bloom(st.live ? .plum : .twilight, 42)
+                }.buttonStyle(.plain)
+            } else {
+                Button { nav.tab = 0 } label: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Расписание").font(.subheadline)
+                        Text(DateUtil.fmt("EEEE, d MMMM", nav.selected).capitalized)
+                            .font(.system(size: 27, weight: .regular))
+                        Label("Открыть день", systemImage: "arrow.up.right").font(.subheadline)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(25).padding(.bottom, 25).bloom(.twilight, 42)
                 }.buttonStyle(.plain)
             }
         }
@@ -284,7 +293,7 @@ struct MonthCard: View {
                                 if sel {
                                     Orbit(hue: Theme.accent)
                                 } else if !ss.isEmpty {
-                                    Circle().fill(.black.opacity(0.10))
+                                    Circle().fill(.white.opacity(0.10))
                                 }
                             }
                         HStack(spacing: 2) {
@@ -292,7 +301,7 @@ struct MonthCard: View {
                                 Circle().fill(Theme.color(for: s)).frame(width: 4, height: 4)
                             }
                             if ss.isEmpty && hasPairs && inMonth {
-                                Capsule().fill(.black.opacity(0.25)).frame(width: 8, height: 2)
+                                Capsule().fill(.white.opacity(0.25)).frame(width: 8, height: 2)
                             }
                         }
                         .frame(height: 4)
