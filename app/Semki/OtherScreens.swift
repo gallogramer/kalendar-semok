@@ -33,7 +33,7 @@ struct PeriodScreen: View {
                                 .font(.caption)
                             }
                             .padding(12)
-                            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                            .aurora(Theme.teal, radius: 23)
                         }
 
                         let list = store.shoots(from: from, to: to)
@@ -162,7 +162,7 @@ struct ScheduleScreen: View {
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                        .aurora(Theme.teal, radius: 23)
 
                     }
                     .padding()

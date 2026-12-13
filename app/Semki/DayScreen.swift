@@ -135,7 +135,7 @@ struct DayScreen: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(width: colW(lane["p\(p.n)"]), height: y(p.endMin) - y(p.startMin) - 4)
-                .glassEffect(.regular.tint(Theme.pair.opacity(0.25)), in: .rect(cornerRadius: 14))
+                .aurora(Theme.pair, radius: 17)
                 .offset(x: colX(lane["p\(p.n)"]), y: y(p.startMin) + 2)
             }
             // съёмки
@@ -260,7 +260,7 @@ struct EditCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .glassEffect(.regular.tint(Theme.amber.opacity(0.22)), in: .rect(cornerRadius: 14))
+        .aurora(Theme.amber, radius: 17)
     }
 
     private var span: String {
@@ -312,7 +312,7 @@ struct ShootCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .glassEffect(.regular.tint(c.opacity(0.35)), in: .rect(cornerRadius: 14))
+        .aurora(c, radius: 17)
         .overlay(alignment: .leading) {
             Capsule().fill(c).frame(width: 4).padding(.vertical, 8).padding(.leading, 3)
         }
@@ -373,8 +373,7 @@ struct WeekStrip: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .glassEffect(sel ? .regular.tint(Theme.accent.opacity(0.35)).interactive() : .regular.interactive(),
-                                     in: .rect(cornerRadius: 12))
+                        .aurora(sel ? Theme.accent : Theme.pair, radius: 24, power: sel ? 0.74 : 0.13)
                         .onTapGesture { withAnimation(.snappy) { selected = d } }
                     }
                 }

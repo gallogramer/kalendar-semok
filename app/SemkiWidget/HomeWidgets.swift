@@ -45,7 +45,7 @@ struct NextShootWidget: Widget {
         StaticConfiguration(kind: "next", provider: SemkiProvider()) { e in
             NextShootEntryView(e: e)
                 .containerBackground(for: .widget) { WidgetBG() }
-                .widgetURL(URL(string: "semki://today"))
+                .widgetURL(URL(string: "kadr://today"))
         }
         .configurationDisplayName("Ближайшая съёмка")
         .description("Сколько осталось до съёмки, где и во сколько.")
@@ -71,7 +71,7 @@ struct DayWidget: Widget {
         StaticConfiguration(kind: "day", provider: SemkiProvider()) { e in
             DayEntryView(e: e)
                 .containerBackground(for: .widget) { WidgetBG() }
-                .widgetURL(URL(string: "semki://day"))
+                .widgetURL(URL(string: "kadr://day"))
         }
         .configurationDisplayName("День")
         .description("Пары, съёмки и свободные окна на сегодня.")
@@ -92,7 +92,7 @@ struct LockShootWidget: Widget {
         StaticConfiguration(kind: "lock", provider: SemkiProvider()) { e in
             LockEntryView(e: e)
                 .containerBackground(for: .widget) { Color.clear }
-                .widgetURL(URL(string: "semki://today"))
+                .widgetURL(URL(string: "kadr://today"))
         }
         .configurationDisplayName("Съёмка на экране блокировки")
         .description("Через сколько ближайшая съёмка.")
@@ -126,7 +126,7 @@ struct NewShootWidget: Widget {
         StaticConfiguration(kind: "new", provider: SemkiProvider()) { _ in
             NewShootEntryView()
                 .containerBackground(for: .widget) { WidgetBG() }
-                .widgetURL(URL(string: "semki://new"))
+                .widgetURL(URL(string: "kadr://new"))
         }
         .configurationDisplayName("Новая съёмка")
         .description("Одно нажатие — и открыта пустая карточка съёмки.")

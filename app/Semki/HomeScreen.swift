@@ -12,7 +12,7 @@ struct HomeScreen: View {
             ZStack {
                 Theme.background
                 ScrollView {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 12) {
                         StatusPanel()
                         if let s = store.prepFocus {
                             PrepBanner(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
@@ -27,7 +27,7 @@ struct HomeScreen: View {
                 .scrollIndicators(.hidden)
                 .refreshable { await store.refresh(around: month) }
             }
-            .navigationTitle("Календарь")
+            .navigationTitle("Кадр")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -77,6 +77,7 @@ struct HomeScreen: View {
             }
             .padding(.horizontal, 4)
 
+            DayTotals()
             if ss.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Съёмок нет").font(.title3).foregroundStyle(.secondary)
@@ -97,7 +98,7 @@ struct HomeScreen: View {
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.regular.tint(Theme.teal.opacity(0.12)), in: .rect(cornerRadius: 28))
+                .aurora(Theme.teal, radius: 31)
             } else {
                 GlassEffectContainer(spacing: 10) {
                     VStack(spacing: 10) {
@@ -143,7 +144,7 @@ struct PrepBanner: View {
         }
         .padding(16)
         .contentShape(.rect)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .aurora(.purple, radius: 27)
     }
 }
 
@@ -169,7 +170,7 @@ struct AppointmentCard: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(c.opacity(0.14)).interactive(), in: .rect(cornerRadius: 22))
+        .aurora(c, radius: 25)
     }
 
     private func duration(_ m: Int) -> String {
@@ -191,11 +192,11 @@ struct StatusPanel: View {
                 VStack(spacing: 6) {
                     Pill(text: st.pill, color: st.live ? Theme.accent : .white.opacity(0.85))
                         .padding(.bottom, 4)
-                    Text(st.timer)
-                        .font(.system(size: 50, weight: .thin).monospacedDigit())
+                    MatrixClock(value: st.timer)
+                        .padding(.vertical, 9)
                         .contentTransition(.numericText())
                         .frame(maxWidth: .infinity, alignment: .center)
-                    Text(st.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(st.title).font(.headline).lineLimit(2).padding(.bottom, 12)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -208,11 +209,11 @@ struct StatusPanel: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.black.opacity(0.8))
                             .frame(width: 36, height: 36)
-                            .background(Theme.amber, in: .circle)
+                            .background(.white.opacity(0.85), in: .circle)
                     }
                 }
                 .padding(20)
-                .glassEffect(.regular.tint(Theme.teal.opacity(0.18)), in: .rect(cornerRadius: 34))
+                .background { Exposure() }
             }
         }
     }
@@ -262,7 +263,7 @@ struct MonthCard: View {
         let m = DateUtil.cal.component(.month, from: month)
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(DateUtil.fmt("LLLL yyyy", month).capitalized).font(.title3)
+                Text(DateUtil.fmt("LLLL yyyy", month).capitalized).font(.title2.weight(.medium))
                 Spacer()
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.plain).padding(.horizontal, 8)
@@ -282,11 +283,11 @@ struct MonthCard: View {
                     VStack(spacing: 3) {
                         Text(DateUtil.fmt("d", d))
                             .font(.callout.monospacedDigit())
-                            .foregroundStyle(DateUtil.isToday(d) ? Theme.accent : (inMonth ? .primary : Color.secondary.opacity(0.4)))
+                            .foregroundStyle(sel ? Color.black : (DateUtil.isToday(d) ? Theme.accent : (inMonth ? Color.primary : Color.secondary.opacity(0.4))))
                             .frame(width: 36, height: 36)
                             .background {
                                 if sel {
-                                    Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1)
+                                    Orbit(hue: Theme.accent)
                                 } else if !ss.isEmpty {
                                     Circle().fill(.white.opacity(0.10))
                                 }
@@ -307,7 +308,7 @@ struct MonthCard: View {
             }
         }
         .padding(18)
-        .glassEffect(.regular.tint(.white.opacity(0.04)), in: .rect(cornerRadius: 30))
+        .aurora(Theme.teal, radius: 32, power: 0.25)
         .sensoryFeedback(.selection, trigger: selected) { _, _ in Prefs.flag("haptics") }
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in
             if v.translation.width < -40 { shift(1) } else if v.translation.width > 40 { shift(-1) }

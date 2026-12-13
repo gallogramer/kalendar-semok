@@ -158,7 +158,7 @@ struct SettingsScreen: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                        .aurora(Theme.teal, radius: 25)
 
                         linkRow("gear", icon: "camera.aperture", title: "Моя техника", subtitle: Self.short(store.gearPark))
 
@@ -360,7 +360,7 @@ struct SettingsScreen: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+        .aurora(Theme.teal, radius: 25)
     }
 
     private func slider(_ t: String, _ v: Binding<Double>, _ r: ClosedRange<Double>) -> some View {
@@ -378,7 +378,7 @@ struct SettingsScreen: View {
         .tint(Theme.accent)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .aurora(Theme.teal, radius: 25)
     }
 }
 

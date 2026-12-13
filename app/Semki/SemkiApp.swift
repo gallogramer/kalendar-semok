@@ -109,7 +109,7 @@ struct RootView: View {
                 NotificationCenter.default.post(name: .openNewShoot, object: nil)
             case "day":
                 nav.selected = DateUtil.today(); nav.tab = 0
-            case "connect":  // ссылка из бота: semki://connect?server=…&key=…
+            case "connect":  // ссылка из бота: kadr://connect?server=…&key=…
                 let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                 if let sv = q.first(where: { $0.name == "server" })?.value,
                    let k = q.first(where: { $0.name == "key" })?.value, !sv.isEmpty, !k.isEmpty {
@@ -212,7 +212,7 @@ struct LightLeakBackground: View {
             GeometryReader { g in
                 let w = g.size.width, h = g.size.height
                 ZStack {
-                    l.base
+                    Color.black
                     beam(l, k, width: w * 0.42, length: h * 1.6, angle: 38 + sin(t / 9) * 4)
                         .offset(x: w * 0.18 + CGFloat(sin(t / 7)) * 14, y: -h * 0.05)
                     beam(l, k, width: w * 0.34, length: h * 1.5, angle: -42 + cos(t / 11) * 4)
@@ -229,7 +229,7 @@ struct LightLeakBackground: View {
                         .blur(radius: 110)
                         .offset(x: -w * 0.35, y: h * 0.38)
                     }
-                    .opacity(min(k, 1))
+                    .opacity(min(k, 1) * 0.26)
                     LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
                 }
                 .frame(width: w, height: h)
@@ -247,7 +247,7 @@ struct LightLeakBackground: View {
             .frame(width: width, height: length)
             .blur(radius: 46)
             .rotationEffect(.degrees(angle))
-            .opacity(0.55 * k)
+            .opacity(0.075 * k)
     }
 }
 
@@ -296,6 +296,8 @@ struct SetupView: View {
                     Section { Text(e).foregroundStyle(.red) }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
             .navigationTitle("Подключение")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

@@ -25,10 +25,10 @@ targets:
       - target: SemkiWidget
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.slava.semki
+        PRODUCT_BUNDLE_IDENTIFIER: ru.slava.kadr
         INFOPLIST_FILE: Semki/Info.plist
         CODE_SIGN_ENTITLEMENTS: Semki/Semki.entitlements
-        INFOPLIST_KEY_CFBundleDisplayName: "Съёмки"
+        INFOPLIST_KEY_CFBundleDisplayName: "Кадр"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
@@ -44,10 +44,10 @@ targets:
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ru.slava.semki.widget
+        PRODUCT_BUNDLE_IDENTIFIER: ru.slava.kadr.widget
         INFOPLIST_FILE: SemkiWidget/Info.plist
         CODE_SIGN_ENTITLEMENTS: SemkiWidget/SemkiWidget.entitlements
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Съёмки"
+        INFOPLIST_KEY_CFBundleDisplayName: "Кадр"
         SKIP_INSTALL: YES
         SWIFT_STRICT_CONCURRENCY: minimal

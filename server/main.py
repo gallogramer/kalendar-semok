@@ -257,12 +257,12 @@ def put_schedule(s: Schedule):
 
 @app.get("/connect/{token}")
 def connect_page(token: str):
-    """Телеграм не открывает ссылки semki:// — даём обычную, она перекидывает в приложение."""
+    """Телеграм не открывает ссылки kadr:// — даём обычную, она перекидывает в приложение."""
     if not secrets.compare_digest(token, db.get("api_token", "")):
         raise HTTPException(404)
     from urllib.parse import quote
     base = os.environ.get("PUBLIC_URL", "").rstrip("/")
-    link = f"semki://connect?server={quote(base, safe='')}&key={quote(token, safe='')}"
+    link = f"kadr://connect?server={quote(base, safe='')}&key={quote(token, safe='')}"
     html = f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Съёмки</title><style>body{{font:17px -apple-system,sans-serif;background:#111;color:#eee;display:flex;
 flex-direction:column;align-items:center;justify-content:center;height:90vh;gap:18px;text-align:center}}

@@ -38,10 +38,10 @@ jobs:
           for X in Payload/Semki.app/PlugIns/*.appex; do codesign -f -s - --entitlements SemkiWidget/SemkiWidget.entitlements "$X"; done
           codesign -f -s - --entitlements Semki/Semki.entitlements Payload/Semki.app
           codesign -d --entitlements - Payload/Semki.app | head -20
-          zip -qry Semki.ipa Payload
-          ls -la Semki.ipa
+          zip -qry Kadr.ipa Payload
+          ls -la Kadr.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: Semki-ipa
-          path: app/Semki.ipa
+          name: Kadr-ipa
+          path: app/Kadr.ipa
           retention-days: 30

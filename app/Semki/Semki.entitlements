@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
     <key>com.apple.security.application-groups</key>
-    <array><string>group.ru.slava.semki</string></array>
+    <array><string>group.ru.slava.kadr</string></array>
 </dict>
 </plist>

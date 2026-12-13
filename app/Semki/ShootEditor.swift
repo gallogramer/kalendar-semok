@@ -37,8 +37,9 @@ struct ShootEditor: View {
             Form {
                 Section {
                     TextField("Что снимаем", text: $title)
-                        .font(.title3.weight(.semibold))
+                        .font(.title2.weight(.medium))
                 }
+                .listRowBackground(Exposure())
                 Section("Когда") {
                     DatePicker("День", selection: $day, displayedComponents: .date)
                     Toggle("Точное время", isOn: $hasTime)

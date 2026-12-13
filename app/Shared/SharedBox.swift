@@ -5,7 +5,7 @@ import Security
 /// группу под учётную запись. Настоящее имя берём из подписи — embedded.mobileprovision у самого
 /// приложения и у виджета, — потом из ALTAppGroups, и выбираем первое, к которому система даёт папку.
 enum SharedBox {
-    static let fallback = "group.ru.slava.semki"
+    static let fallback = "group.ru.slava.kadr"
 
     static let groupID: String = {
         let me = Bundle.main.bundleURL
@@ -97,7 +97,7 @@ enum SharedBox {
 /// читаем откуда получится.
 struct SharedPrefs {
     private let group = SharedBox.dir == nil ? nil : UserDefaults(suiteName: SharedBox.groupID)
-    private static let service = "ru.slava.semki.shared"
+    private static let service = "ru.slava.kadr.shared"
 
     func set(_ v: Any?, forKey k: String) {
         group?.set(v, forKey: k)

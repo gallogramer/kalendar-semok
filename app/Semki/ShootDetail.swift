@@ -162,7 +162,7 @@ struct ShootDetail: View {
         VStack(alignment: .leading, spacing: 10) { c() }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+            .aurora(.indigo, radius: 25)
     }
 }
 
@@ -195,7 +195,7 @@ struct PrepChecklist: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .aurora(.indigo, radius: 25)
         .sensoryFeedback(.selection, trigger: shoot.checked ?? [])
     }
 
