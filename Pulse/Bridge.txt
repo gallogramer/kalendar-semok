@@ -1,0 +1,53 @@
+if(location.origin!=="https://music.yandex.ru" || /captcha|passport|auth|login|payment/.test(location.pathname)) return {};
+const one=(s,r=document)=>r.querySelector(s);
+const all=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const visible=e=>e && e.getClientRects().length && getComputedStyle(e).visibility!=="hidden";
+const label=e=>(e?.getAttribute('aria-label')||e?.getAttribute('title')||e?.textContent||'').trim();
+const hit=(re,r=document)=>all("button,[role=button],a",r).find(e=>visible(e)&&re.test(label(e)));
+const bar=all('[class*="PlayerBar_root"],[class*="PlayerBarDesktop_root"],[class*="PlayerBarMobile_root"],[class*="PlayerBarDesktopWithBackground_root"],[class*="PlayerBar_player"],[class*="VibePlayerBar_root"],[class*="PlayerControls_root"]')
+  .find(e=>visible(e)&&hit(/воспроизведение|пауза|продолжить|играть|play|pause/i,e));
+const controls=bar||document;
+const play=hit(/^(воспроизведение|пауза|продолжить|играть|воспроизвести|play|pause)$/i,controls);
+const cssId="pulse-appearance";
+const existing=document.getElementById(cssId);
+if(!themed) existing?.remove();
+if(themed&&!existing&&one('[class*="CommonLayout_"],[class*="MainPage_"],[class*="NavbarDesktop_"]')){
+ const style=document.createElement('style');
+ style.id=cssId;
+ style.textContent=[
+ 'body,[class*="CommonLayout_root"],[class*="WithTopBanner_content"],[class*="Content_main"]{background-color:#040407!important;color:#fafaff!important;font-family:-apple-system,sans-serif!important}',
+ '[class*="NavbarDesktop_root"],[class*="NavbarMobile_root"]{background:linear-gradient(165deg,#25243a,#090911 48%,#101420)!important;border-radius:22px!important}',
+ '[class*="VibePlayerBar_root"],[class*="PlayerBarDesktop_root"],[class*="PlayerBarMobile_root"]{background:linear-gradient(160deg,#303955,#564665 62%,#914931)!important;border-radius:24px!important;box-shadow:inset 0 0 18px #ffffff24}',
+ '[class*="AlbumCard_root"],[class*="PlaylistCard_root"],[class*="ArtistCard_root"],[class*="MixCard_root"]{border-radius:23px!important;background:radial-gradient(ellipse at 52% 40%,#0c0d19 40%,#203352 85%,#6392e4)!important;box-shadow:inset 0 0 15px #ffffff20}',
+ '[class*="Card_root"]:nth-child(3n+2){background:radial-gradient(ellipse,#26071e,#59274c 74%,#cd66a8)!important}',
+ '[class*="Card_root"]:nth-child(3n+3){background:radial-gradient(ellipse,#081215,#145052 76%,#89ccbf)!important}',
+ '[class*="Track_root"]:nth-child(odd){background-color:#ffffff08;border-radius:16px}',
+ '[class*="Card_cover"],[class*="AlbumCard_cover"],[class*="PlaylistCard_cover"]{border-radius:20px!important}',
+ '[class*="SearchInput_root"],[class*="SearchBar_root"]{border-radius:28px!important;box-shadow:inset 0 0 24px #9274e433}',
+ 'h1,h2{letter-spacing:-.035em!important;font-family:-apple-system,sans-serif!important}'
+ ].join('\n');
+ document.head.append(style);
+}
+if(action==="state"){
+ const text=(s,r)=>one(s,r)?.textContent?.trim()?.slice(0,140)||"";
+ const scope=bar?.closest('[class*="PlayerBar_root"],[class*="PlayerBarDesktop_root"],[class*="PlayerBarMobile_root"]')||bar;
+ if(!scope)return {};
+ const seek=one('input[type=range][aria-label*="таймкод"],input[type=range][aria-label*="Перемот"]',scope);
+ const title=text('a[href*="/track/"],[class*="TrackName_trackNameText"],[class*="Meta_title"],[class*="Track_title"]',scope);
+ const artist=all('a[href*="/artist/"]',scope).map(a=>a.textContent?.trim()).filter(Boolean).join(', ').slice(0,160);
+ const cover=one('img[src*="avatars.yandex.net"],img[src*="avatars.mds.yandex.net"]',scope);
+ return {title,artist,playing:/пауза|pause/i.test(label(play)),ready:!!play,
+   cover:cover?.currentSrc||'',time:text('[class*="timecode"],[class*="Timecode_root"]',scope).slice(0,30),
+   progress:seek&&Number(seek.max)>0?Number(seek.value)/Number(seek.max):0};
+}
+const buttons={toggle:play,prev:hit(/предыдущая песня|предыдущий трек|previous/i,controls),next:hit(/следующая песня|следующий трек|next/i,controls),like:hit(/^(нравится|убрать отметку «нравится»|добавить в коллекцию|like)$/i,controls),profile:hit(/^войти$|ваш профиль|мой профиль|^аккаунт$/i)};
+const routes={wave:'/',search:'/search',library:'/collection',books:'/non-music'};
+let target=buttons[action];
+if(routes[action]){
+ const paths=all('a[href]').filter(e=>e.origin===location.origin);
+ target=paths.find(e=>e.pathname===routes[action]&&visible(e));
+ if(action==='wave')target=hit(/^моя волна$/i)||target;
+ if(action==='library')target=hit(/^коллекция$|^моя коллекция$/i)||target;
+}
+if(target&&!target.disabled){target.click();return true}
+return false;
