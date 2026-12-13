@@ -16,20 +16,16 @@ struct DayScreen: View {
 
     private let startHour = Prefs.dayFrom
     private let endHour = Prefs.dayTo
-    private let hourH: CGFloat = 78
+    private let hourH: CGFloat = 68
 
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.background
                 VStack(spacing: 0) {
-                    HStack {
-                        Masthead(title: "День", code: DateUtil.fmt("EEE, d MMM", nav.selected).uppercased())
-                        if !DateUtil.isToday(nav.selected) {
-                            Button("Сегодня") { nav.selected = DateUtil.today() }.font(.caption)
-                        }
-                    }.padding(.horizontal)
-                    WeekStrip(selected: $nav.selected).padding(.horizontal).padding(.vertical, 10)
+                    WeekStrip(selected: $nav.selected)
+                        .padding(.horizontal)
+                        .padding(.bottom, 8)
                     ScrollViewReader { proxy in
                         ScrollView {
                             timeline
@@ -42,7 +38,21 @@ struct DayScreen: View {
                     }
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle(DateUtil.fmt("EEEE, d MMMM", nav.selected).capitalized)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !DateUtil.isToday(nav.selected) {
+                        Button("Сегодня") { withAnimation(.snappy) { nav.selected = DateUtil.today() } }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        edit = EditTarget(shoot: nil, date: nav.selected, start: nil)
+                    } label: { Image(systemName: "plus") }
+                    .buttonStyle(.glassProminent)
+                }
+            }
             .sheet(item: $edit) { t in
                 ShootSheet(target: t).environmentObject(store)
             }
@@ -125,7 +135,7 @@ struct DayScreen: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(width: colW(lane["p\(p.n)"]), height: y(p.endMin) - y(p.startMin) - 4)
-                .aurora(Theme.pair, radius: 17)
+                .aurora(Theme.pair, radius: 17, power: 0.48)
                 .offset(x: colX(lane["p\(p.n)"]), y: y(p.startMin) + 2)
             }
             // съёмки
@@ -250,7 +260,7 @@ struct EditCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .aurora(Theme.amber, radius: 17)
+        .aurora(Theme.amber, radius: 17, power: 0.48)
     }
 
     private var span: String {
@@ -302,7 +312,7 @@ struct ShootCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .aurora(c, radius: 17)
+        .aurora(c, radius: 17, power: 0.48)
         .overlay(alignment: .leading) {
             Capsule().fill(c).frame(width: 4).padding(.vertical, 8).padding(.leading, 3)
         }
@@ -341,7 +351,7 @@ struct WeekStrip: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { shift(-7) } label: { Image(systemName: "chevron.left") }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
             GlassEffectContainer(spacing: 4) {
                 HStack(spacing: 4) {
                     ForEach(0..<7, id: \.self) { i in
@@ -363,13 +373,19 @@ struct WeekStrip: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .background(sel ? Theme.accent : Color.white.opacity(0.08), in: Capsule())
+                        .background {
+                            if sel {
+                                Capsule().fill(Theme.accent)
+                            } else {
+                                Capsule().fill(.white.opacity(0.09))
+                            }
+                        }
                         .onTapGesture { withAnimation(.snappy) { selected = d } }
                     }
                 }
             }
             Button { shift(7) } label: { Image(systemName: "chevron.right") }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
         }
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in
             if v.translation.width < -40 { shift(7) } else if v.translation.width > 40 { shift(-7) }

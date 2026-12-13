@@ -37,7 +37,7 @@ struct ShootEditor: View {
             Form {
                 Section {
                     TextField("Что снимаем", text: $title)
-                        .font(.title.weight(.medium))
+                        .font(.title3.weight(.medium))
                 }
                 .listRowBackground(Exposure())
                 Section("Когда") {
@@ -70,7 +70,7 @@ struct ShootEditor: View {
                         if !cf.isEmpty {
                             Label("Попадает на " + cf.map { "\($0.n) пару (\($0.start)–\($0.end))" }.joined(separator: ", "),
                                   systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(.yellow)
                                 .font(.callout)
                         }
                         let pairs = store.pairs(on: day)
@@ -233,7 +233,7 @@ struct ShootEditor: View {
                         }
                         if hasDeadline && DateUtil.cal.startOfDay(for: editDay) > DateUtil.cal.startOfDay(for: deadline) {
                             Label("Монтаж позже дедлайна", systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Theme.accent).font(.callout)
+                                .foregroundStyle(.yellow).font(.callout)
                         }
                         let w = store.freeWindows(on: editDay)
                         if editTimed && !w.isEmpty {

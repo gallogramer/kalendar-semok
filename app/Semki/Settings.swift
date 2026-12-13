@@ -144,7 +144,6 @@ struct SettingsScreen: View {
                 Theme.background
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Masthead(title: "Настройки", code: "КАДР")
                         NavigationLink(value: "pairs") {
                             HStack(spacing: 14) {
                                 Image(systemName: "graduationcap").font(.title2).foregroundStyle(Theme.accent)
@@ -153,15 +152,14 @@ struct SettingsScreen: View {
                                     Text(pairsSummary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                 }
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                                Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.74))
                             }
                             .padding(16)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .aurora(Theme.teal, radius: 25)
+                        .bloom(.plum, 26)
 
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
                         linkRow("gear", icon: "camera.aperture", title: "Моя техника", subtitle: Self.short(store.gearPark))
 
                         linkRow("prep", icon: "checklist", title: "Подготовка к съёмке", subtitle: Self.short(store.prep))
@@ -170,7 +168,6 @@ struct SettingsScreen: View {
 
                         linkRow("kinds", icon: "film.stack", title: "Типы съёмок", subtitle: Self.short(store.kinds))
 
-                        }
                         lookCard
 
                         card("При запуске открывать") {
@@ -251,7 +248,7 @@ struct SettingsScreen: View {
                     .padding(.bottom, 100)
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Настройки")
             .navigationDestination(for: String.self) { v in
                 if v == "gear" { GearScreen() } else if v == "kinds" { GearScreen(kinds: true) } else if v == "prep" { GearScreen(prep: true) } else if v == "groups" { GroupsScreen() } else { ScheduleScreen() }
             }
@@ -359,18 +356,20 @@ struct SettingsScreen: View {
 
     private func linkRow(_ value: String, icon: String, title: String, subtitle: String) -> some View {
         NavigationLink(value: value) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Image(systemName: icon).font(.title2)
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption)
-                }.foregroundStyle(.white)
-                Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
-                Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.90)).lineLimit(2)
-            }.padding(14).frame(maxWidth: .infinity, minHeight: 137, alignment: .topLeading)
-            .bloom(tileStyle(value), 32)
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.title2).foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline)
+                    Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.94)).lineLimit(2)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.74))
+            }
+            .padding(16)
             .contentShape(.rect)
-        }.buttonStyle(.plain)
+        }
+        .buttonStyle(.plain)
+        .bloom(tileStyle(value), 26)
     }
 
     private func slider(_ t: String, _ v: Binding<Double>, _ r: ClosedRange<Double>) -> some View {

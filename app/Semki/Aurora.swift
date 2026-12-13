@@ -90,169 +90,6 @@ struct Exposure: View {
     var body: some View { LightField(style: .plum) }
 }
 
-struct FloatingDock: View {
-    @ObservedObject var nav: Nav
-    let add: () -> Void
-    var body: some View {
-        HStack(spacing: 2) {
-            item(2, "Обзор", "square.grid.2x2.fill")
-            item(0, "День", "clock")
-            item(1, "Период", "calendar")
-            item(3, "Настройки", "slider.horizontal.3")
-        }.padding(6).glassEffect(.regular, in: .capsule)
-        .padding(.trailing, 70)
-        .overlay(alignment: .trailing) {
-            Button(action: add) {
-                Image(systemName: "plus").font(.title2.weight(.medium)).foregroundStyle(.black)
-                    .frame(width: 57, height: 57).background(.white, in: Circle())
-                    .shadow(color: .white.opacity(0.27), radius: 12)
-            }.accessibilityLabel("Новая съёмка")
-        }.padding(.horizontal, 16).padding(.bottom, 3)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
-        .buttonStyle(.plain)
-    }
-    private func item(_ id: Int, _ text: String, _ icon: String) -> some View {
-        Button { nav.tab = id } label: {
-            Image(systemName: icon).font(.system(size: 19, weight: .regular))
-                .frame(maxWidth: .infinity, minHeight: 45)
-                .background(.white.opacity(nav.tab == id ? 0.23 : 0), in: Capsule())
-                .foregroundStyle(.white).contentShape(Rectangle())
-        }.accessibilityLabel(text).accessibilityAddTraits(nav.tab == id ? .isSelected : [])
-    }
-}
-
-struct Masthead: View {
-    let title: String
-    let code: String
-    var body: some View {
-        HStack {
-            Text(title).font(.system(size: 27, weight: .medium)).tracking(-0.8)
-            Spacer()
-            Text(code).font(.subheadline).foregroundStyle(.secondary)
-        }.padding(.vertical, 5)
-    }
-}
-
-struct DateCover: View {
-    @EnvironmentObject var nav: Nav
-    let open: () -> Void
-    var body: some View {
-        let d = nav.selected
-        HStack {
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: -3) {
-                    Text(DateUtil.fmt("EEEE", d).capitalized).font(.system(size: 25, weight: .thin))
-                    Text(DateUtil.fmt("d MMMM", d)).font(.system(size: 35, weight: .bold)).tracking(-1)
-                }
-            }.buttonStyle(.plain)
-            Spacer()
-            Button { nav.selected = DateUtil.today() } label: {
-                Image(systemName: "location.fill").frame(width: 42, height: 42)
-            }.accessibilityLabel("Сегодня").glassEffect(.regular.interactive(), in: .circle)
-            Button(action: open) {
-                Image(systemName: "calendar").frame(width: 42, height: 42)
-            }.accessibilityLabel("Открыть месяц").glassEffect(.regular.interactive(), in: .circle)
-        }.tint(.white)
-    }
-}
-
-struct SphereStrip: View {
-    @EnvironmentObject var nav: Nav
-    @EnvironmentObject var store: Store
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(-2...2, id: \.self) { i in
-                let d = DateUtil.add(i, to: nav.selected)
-                let hue: Color = [Color.orange, .mint, .indigo, .pink, .cyan][i+2]
-                Button { withAnimation(.snappy) { nav.selected = d } } label: {
-                    ZStack {
-                        Orbit(hue: hue, selected: i == 0)
-                        VStack(spacing: 1) {
-                            Text(DateUtil.fmt("EEEEEE", d)).font(.system(size: 10))
-                            Text(DateUtil.fmt("d", d)).font(.system(size: 20, weight: .medium))
-                            HStack(spacing: 2) {
-                                if !store.shoots(on: d).isEmpty { Circle().frame(width: 4,height: 4) }
-                                if !store.pairs(on: d).isEmpty { Capsule().frame(width: 7,height: 3) }
-                            }.frame(height: 4)
-                        }.foregroundStyle(i == 0 ? Color.black : Color.white)
-                    }.aspectRatio(1, contentMode: .fit)
-                }.buttonStyle(.plain).accessibilityLabel(DateUtil.fmt("EEEE, d MMMM", d))
-            }
-        }.gesture(DragGesture(minimumDistance: 30).onEnded { v in
-            if abs(v.translation.width) > abs(v.translation.height) {
-                withAnimation(.snappy) { nav.selected = DateUtil.add(v.translation.width < 0 ? 5 : -5, to: nav.selected) }
-            }
-        })
-    }
-}
-struct DayTotals: View {
-    @EnvironmentObject var store: Store
-    @EnvironmentObject var nav: Nav
-    var body: some View {
-        let d = nav.selected
-        let shoots = store.shoots(on: d)
-        let pairs = store.pairs(on: d)
-        let windows = store.freeWindows(on: d)
-        let edits = store.edits(on: d)
-        let deadlines = store.deadlines(on: d)
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                tile("Съёмки", shoots.count, .sage, shoots.compactMap { $0.startMin })
-                tile("Пары", pairs.count, .rose, pairs.map { $0.startMin })
-            }
-            HStack(spacing: 8) {
-                tile("Свободные окна", windows.count, .ocean, windows.map { $0.0 })
-                tile("Монтаж и сдача", edits.count + deadlines.count, .ember, [], symbol: "film.stack")
-            }
-        }
-    }
-    private func tile(_ label: String, _ count: Int, _ style: Bloom, _ minutes: [Int], symbol: String? = nil) -> some View {
-        Button { nav.tab = 0 } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(label).font(.system(size: 15, weight: .regular)).lineLimit(1).minimumScaleFactor(0.72)
-                if let symbol {
-                    HStack { Spacer(); Image(systemName: symbol).font(.title3.weight(.thin)) }.frame(height: 24)
-                } else {
-                    HourTrace(minutes: minutes, style: style).frame(height: 24)
-                }
-                HStack(alignment: .lastTextBaseline) {
-                    Text(String(count)).font(.system(size: 36, weight: .light))
-                    Spacer(minLength: 2)
-                    if let m = minutes.min() {
-                        Text("с " + DateUtil.hhmm(m)).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
-                    } else { Image(systemName: "arrow.up.right").font(.caption) }
-                }
-            }.foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading).bloom(style, 31)
-        }.buttonStyle(.plain)
-    }
-}
-
-struct HourTrace: View {
-    let minutes: [Int]
-    let style: Bloom
-    var body: some View {
-        Canvas { ctx, size in
-            let w = size.width
-            let mid = size.height/2
-            if style == .sage {
-                let line = Path(roundedRect: CGRect(x: 0, y: mid-2, width: w, height: 4), cornerRadius: 2)
-                ctx.fill(line, with: .linearGradient(Gradient(colors: [.white.opacity(0.15), .white, .pink]), startPoint: .zero, endPoint: CGPoint(x: w, y: 0)))
-            }
-            for i in 0..<24 {
-                let x = (CGFloat(i)+0.5)*w/24
-                let active = minutes.contains { $0/60 == i }
-                if style == .rose {
-                    let r: CGFloat = active ? 3.2 : 1.1
-                    ctx.fill(Path(ellipseIn: CGRect(x:x-r,y:mid-r,width:r*2,height:r*2)),with:.color(.white.opacity(active ? 1 : 0.52)))
-                } else if style == .ocean || active {
-                    let h: CGFloat = active ? 22 : 11
-                    ctx.fill(Path(roundedRect: CGRect(x:x-1,y:mid-h/2,width:2,height:h),cornerRadius:1),with:.color(active ? .yellow : .white.opacity(0.35)))
-                }
-            }
-        }.accessibilityHidden(true)
-    }
-}
 struct MatrixClock: View {
     let value: String
     private static let digits = [
@@ -275,9 +112,23 @@ struct MatrixClock: View {
                         }
                     }
                 }
-            }.frame(height: 42).accessibilityLabel(Text(value))
+            }.frame(maxWidth: 276, minHeight: 42, maxHeight: 42)
+            .padding(.vertical, 9)
+            .accessibilityLabel(Text(value))
         } else {
-            Text(value).font(.system(size: 42, weight: .light))
+            Text(value).font(.system(size: 50, weight: .light))
         }
+    }
+}
+
+struct MonthLight: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        ZStack {
+            LightField(style: .ocean)
+            LinearGradient(colors: [.black.opacity(0.16), Color.black.opacity(0.44), Color.black.opacity(0.36)], startPoint: .top, endPoint: .bottom)
+            shape.strokeBorder(Color.indigo.opacity(0.65), lineWidth: 9).blur(radius: 16)
+            shape.strokeBorder(.white.opacity(0.18))
+        }.clipShape(shape).allowsHitTesting(false)
     }
 }

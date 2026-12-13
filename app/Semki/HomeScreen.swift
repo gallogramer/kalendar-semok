@@ -4,7 +4,6 @@ import SwiftUI
 struct HomeScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
-    @State private var showMonth = false
     @State private var month = DateUtil.today()
     @State private var edit: EditTarget?
 
@@ -13,33 +12,29 @@ struct HomeScreen: View {
             ZStack {
                 Theme.background
                 ScrollView {
-                    VStack(spacing: 12) {
-                        DateCover { month = nav.selected; showMonth = true }
-                        SphereStrip()
+                    VStack(spacing: 18) {
                         StatusPanel()
-                        dayList
                         if let s = store.prepFocus {
                             PrepBanner(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
                         }
+                        MonthCard(month: $month, selected: $nav.selected)
+                        dayList
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 120)
                 }
                 .scrollIndicators(.hidden)
-                .refreshable { await store.refresh(around: nav.selected) }
+                .refreshable { await store.refresh(around: month) }
             }
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showMonth) {
-                VStack {
-                    MonthCard(month: $month, selected: $nav.selected)
-                    Button("Готово") { showMonth = false }.buttonStyle(.borderedProminent)
-                }.padding().presentationDetents([.height(560), .large])
-                .presentationDragIndicator(.visible)
-            }
-            .onChange(of: nav.selected) { _, d in
-                showMonth = false
-                month = d
+            .navigationTitle("Календарь")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        edit = EditTarget(shoot: nil, date: nav.selected, start: nil)
+                    } label: { Image(systemName: "plus") }
+                }
             }
             .sheet(item: $edit) { t in ShootSheet(target: t).environmentObject(store) }
             .onChange(of: month) { _, d in Task { await store.refresh(around: d) } }
@@ -68,19 +63,23 @@ struct HomeScreen: View {
     private var dayList: some View {
         let d = nav.selected
         let ss = store.shoots(on: d)
-
+        let ps = store.pairs(on: d)
         return VStack(alignment: .leading, spacing: 10) {
-            DayTotals()
-            Masthead(title: "План дня", code: DateUtil.fmt("d MMMM", d))
-            ForEach(store.deadlines(on: d)) { s in
-                DeadlineBadge(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+            HStack(alignment: .firstTextBaseline) {
+                Text(DateUtil.isToday(d) ? "Сегодня" : DateUtil.fmt("EEEE, d MMMM", d).capitalized)
+                    .font(.title3.weight(.medium))
+                Spacer()
+                if !ps.isEmpty {
+                    Text("пары \(ps.first!.start)–\(ps.last!.end)")
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
             }
-            ForEach(store.edits(on: d)) { s in
-                EditCard(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
-            }
+            .padding(.horizontal, 4)
+
             if ss.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Съёмок нет").font(.title3).foregroundStyle(.secondary)
+                    Text("Съёмок нет").font(.title3.weight(.medium)).foregroundStyle(.secondary)
                     let w = store.freeWindows(on: d)
                     if !w.isEmpty {
                         FlowLayout(spacing: 6) {
@@ -144,7 +143,7 @@ struct PrepBanner: View {
         }
         .padding(16)
         .contentShape(.rect)
-        .bloom(.plum, 30)
+        .bloom(.plum, 27)
     }
 }
 
@@ -157,20 +156,20 @@ struct AppointmentCard: View {
     var body: some View {
         // в списке — только название и время; всё остальное по нажатию
         let c = Theme.color(for: shoot)
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(shoot.start ?? "День").font(.system(.headline, design: .monospaced))
-                if let end = shoot.end { Text(end).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary) }
-            }.frame(width: 61, alignment: .leading)
-            Rectangle().fill(c).frame(width: 5, height: 46)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(shoot.title).font(.title3.bold()).lineLimit(2)
-                if !shoot.place.isEmpty { Text(shoot.place).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
-                if !conflicts.isEmpty { Label("Во время пары", systemImage: "graduationcap").foregroundStyle(Theme.accent).font(.caption) }
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "arrow.up.right").font(.caption)
-        }.padding(16).aurora(c, radius: 26, power: 0.47)
+        HStack(spacing: 12) {
+            Capsule().fill(c).frame(width: 4, height: 28)
+            Text(shoot.title)
+                .font(.title3.weight(.medium))
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text(shoot.start.map { s in shoot.end.map { "\(s)–\($0)" } ?? s } ?? "весь день")
+                .font(.body.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .aurora(c, radius: 26, power: 0.5)
     }
 
     private func duration(_ m: Int) -> String {
@@ -189,35 +188,30 @@ struct StatusPanel: View {
         TimelineView(.periodic(from: .now, by: 1)) { tl in
             let st = status(at: tl.date)
             if let st {
-                Button {
-                    nav.selected = st.shoot.day
-                    nav.tab = 0
-                } label: {
-                    VStack(alignment: .leading, spacing: 9) {
-                        HStack {
-                            Text(st.pill).font(.subheadline)
-                            Spacer()
-                            Image(systemName: "arrow.up.right").font(.footnote)
-                        }.foregroundStyle(.white.opacity(0.85))
-                        Text(st.title).font(.system(size: 27, weight: .regular)).tracking(-0.8)
-                            .lineLimit(2).minimumScaleFactor(0.75)
-                        Text(DateUtil.fmt("d MMMM", st.shoot.day) + "  ·  " + (st.shoot.start ?? ""))
-                            .font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                        MatrixClock(value: st.timer).frame(maxWidth: 244).padding(.top, 8)
-                            .frame(maxWidth: .infinity)
-                    }.foregroundStyle(.white).padding(.horizontal, 24)
-                        .padding(.top, 21).padding(.bottom, 36)
-                        .bloom(st.live ? .plum : .twilight, 42)
-                }.buttonStyle(.plain)
-            } else {
-                Button { nav.tab = 0 } label: {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("Расписание").font(.subheadline)
-                        Text(DateUtil.fmt("EEEE, d MMMM", nav.selected).capitalized)
-                            .font(.system(size: 27, weight: .regular))
-                        Label("Открыть день", systemImage: "arrow.up.right").font(.subheadline)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(25).padding(.bottom, 25).bloom(.twilight, 42)
-                }.buttonStyle(.plain)
+                VStack(spacing: 6) {
+                    Pill(text: st.pill, color: st.live ? Theme.accent : .white.opacity(0.85))
+                        .padding(.bottom, 4)
+                    MatrixClock(value: st.timer)
+                        .contentTransition(.numericText())
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    Text(st.title).font(.subheadline.weight(.medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.75), radius: 4).lineLimit(1)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    Button {
+                        nav.selected = st.shoot.day
+                        nav.tab = 0
+                    } label: {
+                        Image(systemName: "arrow.up.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.black.opacity(0.8))
+                            .frame(width: 36, height: 36)
+                            .background(.white.opacity(0.85), in: .circle)
+                    }
+                }
+                .padding(20)
+                .bloom(st.live ? .plum : .twilight, 38)
             }
         }
     }
@@ -267,7 +261,7 @@ struct MonthCard: View {
         let m = DateUtil.cal.component(.month, from: month)
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(DateUtil.fmt("LLLL yyyy", month).capitalized).font(.title2.weight(.medium))
+                Text(DateUtil.fmt("LLLL yyyy", month).capitalized).font(.title3.bold())
                 Spacer()
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.plain).padding(.horizontal, 8)
@@ -277,7 +271,7 @@ struct MonthCard: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 8) {
                 ForEach(["П", "В", "С", "Ч", "П", "С", "В"].indices, id: \.self) { i in
                     Text(["П", "В", "С", "Ч", "П", "С", "В"][i])
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2).foregroundStyle(.white.opacity(0.72))
                 }
                 ForEach(grid, id: \.self) { d in
                     let inMonth = DateUtil.cal.component(.month, from: d) == m
@@ -286,14 +280,14 @@ struct MonthCard: View {
                     let hasPairs = !store.pairs(on: d).isEmpty
                     VStack(spacing: 3) {
                         Text(DateUtil.fmt("d", d))
-                            .font(.callout.monospacedDigit())
-                            .foregroundStyle(sel ? Color.black : (DateUtil.isToday(d) ? Theme.accent : (inMonth ? Color.primary : Color.secondary.opacity(0.4))))
+                            .font(.callout.weight(sel ? .semibold : .regular).monospacedDigit())
+                            .foregroundStyle(sel ? Color.black : (DateUtil.isToday(d) ? Theme.accent : (inMonth ? Color.primary : Color.white.opacity(0.46))))
                             .frame(width: 36, height: 36)
                             .background {
                                 if sel {
-                                    Orbit(hue: Theme.accent)
-                                } else if !ss.isEmpty {
-                                    Circle().fill(.white.opacity(0.10))
+                                    Orbit(hue: .indigo)
+                                } else if let first = ss.first {
+                                    Orbit(hue: Theme.color(for: first), selected: false)
                                 }
                             }
                         HStack(spacing: 2) {
@@ -312,7 +306,7 @@ struct MonthCard: View {
             }
         }
         .padding(18)
-        .aurora(Theme.teal, radius: 32, power: 0.25)
+        .background { MonthLight() }
         .sensoryFeedback(.selection, trigger: selected) { _, _ in Prefs.flag("haptics") }
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in
             if v.translation.width < -40 { shift(1) } else if v.translation.width > 40 { shift(-1) }

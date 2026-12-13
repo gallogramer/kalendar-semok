@@ -16,7 +16,6 @@ struct PeriodScreen: View {
                 Theme.background
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Masthead(title: "Период", code: DateUtil.fmt("yyyy", from))
                         GlassEffectContainer(spacing: 8) {
                             VStack(spacing: 10) {
                                 HStack {
@@ -34,11 +33,11 @@ struct PeriodScreen: View {
                                 .font(.caption)
                             }
                             .padding(12)
-                            .aurora(Theme.teal, radius: 23)
+                            .aurora(Theme.teal, radius: 24)
                         }
 
                         let list = store.shoots(from: from, to: to)
-                        Text(summary(list)).font(.headline).padding(14).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white).bloom(.plum, 24)
+                        Text(summary(list)).font(.subheadline.weight(.medium)).foregroundStyle(.white)
 
                         ForEach(days, id: \.self) { d in
                             let ss = store.shoots(on: d)
@@ -48,8 +47,8 @@ struct PeriodScreen: View {
                             if !ss.isEmpty || !es.isEmpty || !ds.isEmpty || showFree {
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
-                                        Text(DateUtil.fmt("d MMMM · EEE", d))
-                                            .font(.title2.weight(.medium))
+                                        Text(DateUtil.fmt("EEEE, d MMMM", d).capitalized)
+                                            .font(.headline)
                                             .foregroundStyle(DateUtil.isToday(d) ? Theme.accent : .primary)
                                         Spacer()
                                         if !ps.isEmpty {
@@ -93,7 +92,7 @@ struct PeriodScreen: View {
                 }
                 .refreshable { await store.refresh(around: to) }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Период")
             .sheet(item: $edit) { t in ShootSheet(target: t).environmentObject(store) }
             .onChange(of: to) { _, d in Task { await store.refresh(around: d) } }
         }
@@ -163,7 +162,7 @@ struct ScheduleScreen: View {
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .aurora(Theme.teal, radius: 23)
+                        .aurora(Theme.teal, radius: 24)
 
                     }
                     .padding()

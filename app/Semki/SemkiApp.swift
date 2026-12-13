@@ -68,7 +68,6 @@ final class Nav: ObservableObject {
 struct RootView: View {
     @EnvironmentObject var store: Store
     @StateObject private var nav = Nav()
-    @State private var draft: EditTarget?
     @State private var showSetup = false
     @AppStorage("look") private var look = 0
     @AppStorage("customHSB") private var customHSB = Looks.defaultHSB
@@ -76,22 +75,19 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $nav.tab) {
             Tab("Обзор", systemImage: "square.grid.2x2", value: 2) {
-                HomeScreen().toolbar(.hidden, for: .tabBar)
+                HomeScreen()
             }
             Tab("День", systemImage: "calendar.day.timeline.left", value: 0) {
-                DayScreen().toolbar(.hidden, for: .tabBar)
+                DayScreen()
             }
             Tab("Период", systemImage: "list.bullet.rectangle", value: 1) {
-                PeriodScreen().toolbar(.hidden, for: .tabBar)
+                PeriodScreen()
             }
             Tab("Настройки", systemImage: "gearshape", value: 3) {
-                SettingsScreen().toolbar(.hidden, for: .tabBar)
+                SettingsScreen()
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            FloatingDock(nav: nav) { draft = EditTarget(shoot: nil, date: nav.selected, start: nil) }
-        }
-        .sheet(item: $draft) { item in ShootSheet(target: item).environmentObject(store).environmentObject(nav) }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .environment(\.timeZone, DateUtil.cal.timeZone)
         .environment(\.calendar, DateUtil.cal)
         .environmentObject(nav)
@@ -151,7 +147,7 @@ enum Theme {
     /// янтарный — круглая кнопка паузы
     static let amber = Color(red: 0.78, green: 0.55, blue: 0.16)
     static var teal: Color { look.glow }
-    static let pair = Color(white: 0.71)
+    static let pair = Color(white: 0.62)
     static let due = Color(red: 0.95, green: 0.33, blue: 0.33)
 
     static let palette: [Color] = [
@@ -199,7 +195,7 @@ struct LightLeakBackground: View {
                     .clipped()
                     .blur(radius: photoBlur)
                     .overlay(Color.black.opacity(photoDim))
-                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.48)], startPoint: .center, endPoint: .bottom))
+                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom))
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)

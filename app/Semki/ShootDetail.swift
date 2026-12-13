@@ -47,7 +47,7 @@ struct ShootDetail: View {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(action: onEdit) { Image(systemName: "pencil") }
+                    Button(action: onEdit) { Image(systemName: "gearshape.fill") }
                         .accessibilityLabel("Изменить")
                 }
             }
@@ -62,12 +62,16 @@ struct ShootDetail: View {
             // шапка
             VStack(alignment: .leading, spacing: 6) {
                 if !s.kind.isEmpty {
-                    Text(s.kind.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.white).tracking(1)
+                    Text(s.kind.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.89)).tracking(1)
                 }
                 Text(s.title).font(.largeTitle.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                Text(when(s)).font(.headline).foregroundStyle(.white)
+                Text(when(s)).font(.title3.monospacedDigit()).foregroundStyle(.white)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(18).padding(.bottom, 16).bloom(.twilight, 34)
+            .padding(.top, 8)
+            .background {
+                LightField(style: .twilight).clipShape(RoundedRectangle(cornerRadius: 28))
+                    .padding(.horizontal, -13).padding(.bottom, -10)
+            }
 
             let pc = store.conflicts(s)
             if !pc.isEmpty {
