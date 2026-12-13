@@ -68,6 +68,7 @@ final class Nav: ObservableObject {
 struct RootView: View {
     @EnvironmentObject var store: Store
     @StateObject private var nav = Nav()
+    @State private var draft: EditTarget?
     @State private var showSetup = false
     @AppStorage("look") private var look = 0
     @AppStorage("customHSB") private var customHSB = Looks.defaultHSB
@@ -75,26 +76,29 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $nav.tab) {
             Tab("Обзор", systemImage: "square.grid.2x2", value: 2) {
-                HomeScreen()
+                HomeScreen().toolbar(.hidden, for: .tabBar)
             }
             Tab("День", systemImage: "calendar.day.timeline.left", value: 0) {
-                DayScreen()
+                DayScreen().toolbar(.hidden, for: .tabBar)
             }
             Tab("Период", systemImage: "list.bullet.rectangle", value: 1) {
-                PeriodScreen()
+                PeriodScreen().toolbar(.hidden, for: .tabBar)
             }
             Tab("Настройки", systemImage: "gearshape", value: 3) {
-                SettingsScreen()
+                SettingsScreen().toolbar(.hidden, for: .tabBar)
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PrintDock(nav: nav) { draft = EditTarget(shoot: nil, date: nav.selected, start: nil) }
+        }
+        .sheet(item: $draft) { item in ShootSheet(target: item).environmentObject(store).environmentObject(nav) }
         .environment(\.timeZone, DateUtil.cal.timeZone)
         .environment(\.calendar, DateUtil.cal)
         .environmentObject(nav)
         .id(look)
         .tint(Theme.accent)
-        .fontWeight(.light)
-        .preferredColorScheme(.dark)
+        .fontWeight(.regular)
+        .preferredColorScheme(.light)
         .onAppear {
             showSetup = !store.configured
             shareLook()
@@ -143,11 +147,11 @@ enum Theme {
         Looks.look(Prefs.int("look", 0), hsb: Prefs.d.string(forKey: "customHSB") ?? Looks.defaultHSB)
     }
     /// акцент кнопок — по выбранному фону
-    static var accent: Color { look.accent }
+    static var accent: Color { Prefs.int("look", 0) == 0 ? Color(red: 0.78, green: 0.20, blue: 0.025) : look.deep }
     /// янтарный — круглая кнопка паузы
     static let amber = Color(red: 0.78, green: 0.55, blue: 0.16)
     static var teal: Color { look.glow }
-    static let pair = Color(white: 0.62)
+    static let pair = Color(white: 0.43)
     static let due = Color(red: 0.95, green: 0.33, blue: 0.33)
 
     static let palette: [Color] = [
@@ -194,8 +198,8 @@ struct LightLeakBackground: View {
                     .frame(width: g.size.width, height: g.size.height)
                     .clipped()
                     .blur(radius: photoBlur)
-                    .overlay(Color.black.opacity(photoDim))
-                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom))
+                    .overlay(Color.white.opacity(0.45 + photoDim * 0.5))
+                    .overlay(LinearGradient(colors: [.clear, .white.opacity(0.48)], startPoint: .center, endPoint: .bottom))
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -204,54 +208,17 @@ struct LightLeakBackground: View {
         }
     }
 
-    @ViewBuilder private var leaks: some View {
+    private var leaks: some View {
         let l = Looks.look(lookIndex, hsb: customHSB)
-        let k = min(max(glowLevel, 0.2), 1.4)
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { tl in
-            let t = tl.date.timeIntervalSinceReferenceDate
-            GeometryReader { g in
-                let w = g.size.width, h = g.size.height
-                ZStack {
-                    Color.black
-                    beam(l, k, width: w * 0.42, length: h * 1.6, angle: 38 + sin(t / 9) * 4)
-                        .offset(x: w * 0.18 + CGFloat(sin(t / 7)) * 14, y: -h * 0.05)
-                    beam(l, k, width: w * 0.34, length: h * 1.5, angle: -42 + cos(t / 11) * 4)
-                        .offset(x: -w * 0.12, y: h * 0.05 + CGFloat(cos(t / 8)) * 18)
-                    Group {
-                    Circle()
-                        .fill(l.glow.opacity(0.55))
-                        .frame(width: w * 1.1)
-                        .blur(radius: 120)
-                        .offset(x: w * 0.3, y: -h * 0.32)
-                    Circle()
-                        .fill(l.deep.opacity(0.7))
-                        .frame(width: w)
-                        .blur(radius: 110)
-                        .offset(x: -w * 0.35, y: h * 0.38)
-                    }
-                    .opacity(min(k, 1) * 0.26)
-                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-                }
-                .frame(width: w, height: h)
+        return TimelineView(.animation(minimumInterval: 0.2, paused: still)) { tl in
+            let x = 0.8 + sin(tl.date.timeIntervalSinceReferenceDate / 12) * 0.2
+            PrintStyle.paper.overlay {
+                RadialGradient(colors: [(lookIndex == 0 ? PrintStyle.vermilion : l.glow).opacity(glowLevel * (lookIndex == 0 ? 0.09 : 0.32)), .clear], center: UnitPoint(x: CGFloat(x), y: 0), startRadius: 0, endRadius: 510)
             }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-
-    private func beam(_ l: Look, _ k: Double, width: CGFloat, length: CGFloat, angle: Double) -> some View {
-        Capsule()
-            .fill(LinearGradient(colors: [.clear, l.glow.opacity(0.7), l.accent.opacity(0.85),
-                                          l.glow.opacity(0.7), .clear],
-                                 startPoint: .leading, endPoint: .trailing))
-            .frame(width: width, height: length)
-            .blur(radius: 46)
-            .rotationEffect(.degrees(angle))
-            .opacity(0.075 * k)
+        }.ignoresSafeArea().allowsHitTesting(false)
     }
 }
 
-/// Плашка-статус в духе «Идёт учёт».
 struct Pill: View {
     let text: String
     var color: Color = Theme.accent

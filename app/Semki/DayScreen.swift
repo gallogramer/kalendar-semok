@@ -16,17 +16,21 @@ struct DayScreen: View {
 
     private let startHour = Prefs.dayFrom
     private let endHour = Prefs.dayTo
-    private let hourH: CGFloat = 68
+    private let hourH: CGFloat = 78
 
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.background
                 VStack(spacing: 0) {
-                    WeekStrip(selected: $nav.selected)
-                        .padding(.horizontal)
-                        .padding(.bottom, 8)
-                    ScrollViewReader { proxy in
+                    HStack {
+                        Masthead(title: "День", code: DateUtil.fmt("EEE, d MMM", nav.selected).uppercased())
+                        if !DateUtil.isToday(nav.selected) {
+                            Button("Сегодня") { nav.selected = DateUtil.today() }.font(.caption)
+                        }
+                    }.padding(.horizontal)
+                    WeekStrip(selected: $nav.selected).padding(.horizontal).padding(.vertical, 10)
+                                        ScrollViewReader { proxy in
                         ScrollView {
                             timeline
                                 .padding(.horizontal)
@@ -38,21 +42,7 @@ struct DayScreen: View {
                     }
                 }
             }
-            .navigationTitle(DateUtil.fmt("EEEE, d MMMM", nav.selected).capitalized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if !DateUtil.isToday(nav.selected) {
-                        Button("Сегодня") { withAnimation(.snappy) { nav.selected = DateUtil.today() } }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        edit = EditTarget(shoot: nil, date: nav.selected, start: nil)
-                    } label: { Image(systemName: "plus") }
-                    .buttonStyle(.glassProminent)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $edit) { t in
                 ShootSheet(target: t).environmentObject(store)
             }
@@ -97,7 +87,7 @@ struct DayScreen: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 40, alignment: .trailing)
                             .offset(y: -6)
-                        Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+                        Rectangle().fill(.black.opacity(0.08)).frame(height: 0.5)
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if h == startHour { laneW = $0 } }
                     }
                     .frame(height: hourH, alignment: .top)
@@ -108,11 +98,11 @@ struct DayScreen: View {
             ForEach(Array(free.enumerated()), id: \.offset) { _, w in
                 let h = y(w.1) - y(w.0)
                 RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                    .strokeBorder(.black.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
                     .overlay(alignment: .topLeading) {
                         Label("свободно \(DateUtil.hhmm(w.0))–\(DateUtil.hhmm(w.1))", systemImage: "plus")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.black.opacity(0.45))
                             .padding(8)
                     }
                     .frame(height: max(h - 4, 24))
@@ -351,7 +341,7 @@ struct WeekStrip: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { shift(-7) } label: { Image(systemName: "chevron.left") }
-                .buttonStyle(.glass)
+                .buttonStyle(.plain)
             GlassEffectContainer(spacing: 4) {
                 HStack(spacing: 4) {
                     ForEach(0..<7, id: \.self) { i in
@@ -364,7 +354,7 @@ struct WeekStrip: View {
                             Text(DateUtil.fmt("EEEEEE", d)).font(.caption2).foregroundStyle(.secondary)
                             Text(DateUtil.fmt("d", d))
                                 .font(.callout.weight(DateUtil.isToday(d) ? .bold : .regular))
-                                .foregroundStyle(DateUtil.isToday(d) ? Theme.accent : .primary)
+                                .foregroundStyle(sel ? Color.black : (DateUtil.isToday(d) ? Theme.accent : .primary))
                             HStack(spacing: 2) {
                                 Circle().fill(hasShoot ? Theme.accent : .clear).frame(width: 4, height: 4)
                                 Circle().fill(hasPairs ? Theme.pair : .clear).frame(width: 4, height: 4)
@@ -373,13 +363,13 @@ struct WeekStrip: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .aurora(sel ? Theme.accent : Theme.pair, radius: 24, power: sel ? 0.74 : 0.13)
+                        .background(sel ? PrintStyle.vermilion : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                         .onTapGesture { withAnimation(.snappy) { selected = d } }
                     }
                 }
             }
             Button { shift(7) } label: { Image(systemName: "chevron.right") }
-                .buttonStyle(.glass)
+                .buttonStyle(.plain)
         }
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in
             if v.translation.width < -40 { shift(7) } else if v.translation.width > 40 { shift(-7) }

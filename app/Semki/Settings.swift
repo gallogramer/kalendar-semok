@@ -50,7 +50,7 @@ struct CustomLookCircle: View {
                 .overlay(Circle().fill(RadialGradient(colors: [c.accent, c.glow, c.base], center: .topTrailing,
                                                       startRadius: 2, endRadius: 30)).padding(5))
                 .frame(width: 44, height: 44)
-                .overlay(Circle().stroke(.white, lineWidth: on ? 2 : 0).padding(-4))
+                .overlay(Circle().stroke(.black, lineWidth: on ? 2 : 0).padding(-4))
             Text("Свой").font(.caption2).foregroundStyle(on ? .primary : .secondary)
         }
         .frame(maxWidth: .infinity)
@@ -144,6 +144,7 @@ struct SettingsScreen: View {
                 Theme.background
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        Masthead(title: "Настройки", code: "КАДР")
                         NavigationLink(value: "pairs") {
                             HStack(spacing: 14) {
                                 Image(systemName: "graduationcap").font(.title2).foregroundStyle(Theme.accent)
@@ -160,6 +161,7 @@ struct SettingsScreen: View {
                         .buttonStyle(.plain)
                         .aurora(Theme.teal, radius: 25)
 
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
                         linkRow("gear", icon: "camera.aperture", title: "Моя техника", subtitle: Self.short(store.gearPark))
 
                         linkRow("prep", icon: "checklist", title: "Подготовка к съёмке", subtitle: Self.short(store.prep))
@@ -168,6 +170,7 @@ struct SettingsScreen: View {
 
                         linkRow("kinds", icon: "film.stack", title: "Типы съёмок", subtitle: Self.short(store.kinds))
 
+                        }
                         lookCard
 
                         card("При запуске открывать") {
@@ -248,7 +251,7 @@ struct SettingsScreen: View {
                     .padding(.bottom, 100)
                 }
             }
-            .navigationTitle("Настройки")
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { v in
                 if v == "gear" { GearScreen() } else if v == "kinds" { GearScreen(kinds: true) } else if v == "prep" { GearScreen(prep: true) } else if v == "groups" { GroupsScreen() } else { ScheduleScreen() }
             }
@@ -295,7 +298,7 @@ struct SettingsScreen: View {
                             .fill(RadialGradient(colors: [l.accent, l.glow, l.base], center: .topTrailing,
                                                  startRadius: 2, endRadius: 30))
                             .frame(width: 44, height: 44)
-                            .overlay(Circle().stroke(.white, lineWidth: look == i ? 2 : 0).padding(-4))
+                            .overlay(Circle().stroke(.black, lineWidth: look == i ? 2 : 0).padding(-4))
                         Text(l.name).font(.caption2)
                             .foregroundStyle(look == i ? .primary : .secondary)
                     }
@@ -347,20 +350,18 @@ struct SettingsScreen: View {
 
     private func linkRow(_ value: String, icon: String, title: String, subtitle: String) -> some View {
         NavigationLink(value: value) {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.title2).foregroundStyle(Theme.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            }
-            .padding(16)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Image(systemName: icon).font(.title2)
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.caption)
+                }.foregroundStyle(Theme.accent)
+                Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }.padding(14).frame(maxWidth: .infinity, minHeight: 137, alignment: .topLeading)
+            .background(.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
             .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .aurora(Theme.teal, radius: 25)
+        }.buttonStyle(.plain)
     }
 
     private func slider(_ t: String, _ v: Binding<Double>, _ r: ClosedRange<Double>) -> some View {

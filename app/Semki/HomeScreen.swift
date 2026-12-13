@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
+    @State private var showMonth = false
     @State private var month = DateUtil.today()
     @State private var edit: EditTarget?
 
@@ -13,28 +14,32 @@ struct HomeScreen: View {
                 Theme.background
                 ScrollView {
                     VStack(spacing: 12) {
+                        DateCover { month = nav.selected; showMonth = true }
+                        WeekStrip(selected: $nav.selected)
                         StatusPanel()
+                        dayList
                         if let s = store.prepFocus {
                             PrepBanner(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
                         }
-                        MonthCard(month: $month, selected: $nav.selected)
-                        dayList
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 120)
                 }
                 .scrollIndicators(.hidden)
-                .refreshable { await store.refresh(around: month) }
+                .refreshable { await store.refresh(around: nav.selected) }
             }
-            .navigationTitle("Кадр")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        edit = EditTarget(shoot: nil, date: nav.selected, start: nil)
-                    } label: { Image(systemName: "plus") }
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showMonth) {
+                VStack {
+                    MonthCard(month: $month, selected: $nav.selected)
+                    Button("Готово") { showMonth = false }.buttonStyle(.borderedProminent)
+                }.padding().presentationDetents([.height(560), .large])
+                .presentationDragIndicator(.visible)
+            }
+            .onChange(of: nav.selected) { _, d in
+                showMonth = false
+                month = d
             }
             .sheet(item: $edit) { t in ShootSheet(target: t).environmentObject(store) }
             .onChange(of: month) { _, d in Task { await store.refresh(around: d) } }
@@ -63,21 +68,16 @@ struct HomeScreen: View {
     private var dayList: some View {
         let d = nav.selected
         let ss = store.shoots(on: d)
-        let ps = store.pairs(on: d)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(DateUtil.isToday(d) ? "Сегодня" : DateUtil.fmt("EEEE, d MMMM", d).capitalized)
-                    .font(.title3)
-                Spacer()
-                if !ps.isEmpty {
-                    Text("пары \(ps.first!.start)–\(ps.last!.end)")
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 4)
 
+        return VStack(alignment: .leading, spacing: 10) {
+            Masthead(title: "План дня", code: DateUtil.fmt("dd.MM", d))
             DayTotals()
+            ForEach(store.deadlines(on: d)) { s in
+                DeadlineBadge(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+            }
+            ForEach(store.edits(on: d)) { s in
+                EditCard(shoot: s).onTapGesture { edit = EditTarget(shoot: s, date: s.day) }
+            }
             if ss.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Съёмок нет").font(.title3).foregroundStyle(.secondary)
@@ -123,7 +123,7 @@ struct PrepBanner: View {
         let ready = c.done == c.all
         HStack(spacing: 14) {
             ZStack {
-                Circle().stroke(.white.opacity(0.15), lineWidth: 4)
+                Circle().stroke(.black.opacity(0.15), lineWidth: 4)
                 Circle().trim(from: 0, to: CGFloat(c.done) / CGFloat(max(c.all, 1)))
                     .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
@@ -157,20 +157,21 @@ struct AppointmentCard: View {
     var body: some View {
         // в списке — только название и время; всё остальное по нажатию
         let c = Theme.color(for: shoot)
-        HStack(spacing: 12) {
-            Capsule().fill(c).frame(width: 4, height: 28)
-            Text(shoot.title)
-                .font(.title3)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Text(shoot.start.map { s in shoot.end.map { "\(s)–\($0)" } ?? s } ?? "весь день")
-                .font(.body.monospacedDigit())
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .aurora(c, radius: 25)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(shoot.start ?? "День").font(.system(.headline, design: .monospaced))
+                if let end = shoot.end { Text(end).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary) }
+            }.frame(width: 61, alignment: .leading)
+            Rectangle().fill(c).frame(width: 5, height: 46)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(shoot.title).font(.title3.bold()).lineLimit(2)
+                if !shoot.place.isEmpty { Text(shoot.place).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                if !conflicts.isEmpty { Label("Во время пары", systemImage: "graduationcap").foregroundStyle(Theme.accent).font(.caption) }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "arrow.up.right").font(.caption)
+        }.padding(.vertical, 8).contentShape(Rectangle())
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func duration(_ m: Int) -> String {
@@ -189,31 +190,25 @@ struct StatusPanel: View {
         TimelineView(.periodic(from: .now, by: 1)) { tl in
             let st = status(at: tl.date)
             if let st {
-                VStack(spacing: 6) {
-                    Pill(text: st.pill, color: st.live ? Theme.accent : .white.opacity(0.85))
-                        .padding(.bottom, 4)
-                    MatrixClock(value: st.timer)
-                        .padding(.vertical, 9)
-                        .contentTransition(.numericText())
-                        .frame(maxWidth: .infinity, alignment: .center)
-                    Text(st.title).font(.headline).lineLimit(2).padding(.bottom, 12)
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .topTrailing) {
-                    Button {
-                        nav.selected = st.shoot.day
-                        nav.tab = 0
-                    } label: {
-                        Image(systemName: "arrow.up.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.black.opacity(0.8))
-                            .frame(width: 36, height: 36)
-                            .background(.white.opacity(0.85), in: .circle)
-                    }
-                }
-                .padding(20)
-                .background { Exposure() }
+                Button {
+                    nav.selected = st.shoot.day
+                    nav.tab = 0
+                } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Circle().fill(PrintStyle.vermilion).frame(width: 8, height: 8)
+                            Text(st.pill.uppercased()).tracking(1).font(.caption2.bold())
+                            Spacer()
+                            Image(systemName: "arrow.up.right")
+                        }
+                        Text(st.title).font(.system(size: 26, weight: .bold, design: .serif)).lineLimit(2)
+                            .padding(.trailing, 26)
+                        Text(st.timer).font(.system(size: 31, weight: .medium, design: .monospaced))
+                            .contentTransition(.numericText())
+                    }.padding(19).foregroundStyle(.white)
+                    .background { PrintStyle.ink.overlay { Reel() } }
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain)
             }
         }
     }
@@ -289,7 +284,7 @@ struct MonthCard: View {
                                 if sel {
                                     Orbit(hue: Theme.accent)
                                 } else if !ss.isEmpty {
-                                    Circle().fill(.white.opacity(0.10))
+                                    Circle().fill(.black.opacity(0.10))
                                 }
                             }
                         HStack(spacing: 2) {
@@ -297,7 +292,7 @@ struct MonthCard: View {
                                 Circle().fill(Theme.color(for: s)).frame(width: 4, height: 4)
                             }
                             if ss.isEmpty && hasPairs && inMonth {
-                                Capsule().fill(.white.opacity(0.25)).frame(width: 8, height: 2)
+                                Capsule().fill(.black.opacity(0.25)).frame(width: 8, height: 2)
                             }
                         }
                         .frame(height: 4)

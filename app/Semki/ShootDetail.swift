@@ -47,7 +47,7 @@ struct ShootDetail: View {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(action: onEdit) { Image(systemName: "gearshape.fill") }
+                    Button(action: onEdit) { Image(systemName: "pencil") }
                         .accessibilityLabel("Изменить")
                 }
             }
@@ -64,10 +64,10 @@ struct ShootDetail: View {
                 if !s.kind.isEmpty {
                     Text(s.kind.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(c).tracking(1)
                 }
-                Text(s.title).font(.largeTitle.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Text(s.title).font(.system(.largeTitle, design: .serif).bold()).fixedSize(horizontal: false, vertical: true)
                 Text(when(s)).font(.title3.monospacedDigit()).foregroundStyle(.secondary)
             }
-            .padding(.top, 8)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(18).background(c.opacity(0.42), in: RoundedRectangle(cornerRadius: 12))
 
             let pc = store.conflicts(s)
             if !pc.isEmpty {

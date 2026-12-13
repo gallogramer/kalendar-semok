@@ -22,8 +22,11 @@ enum WStyle {
         let l = Looks.current
         return ZStack {
             Color.black
-            RadialGradient(colors: [l.glow.opacity(0.6), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
-            RadialGradient(colors: [Color.indigo.opacity(0.83), .clear], center: .bottomLeading, startRadius: 0, endRadius: 200)
+            RadialGradient(colors: [l.glow.opacity(0.16), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
+            ForEach(0..<12, id: \.self) { i in
+                Circle().stroke(Color(red: 1, green: 0.32, blue: 0.095).opacity(0.35), lineWidth: 1)
+                    .scaleEffect(0.2 + CGFloat(i) * 0.08).offset(x: 85, y: 50)
+            }
         }
     }
     static func hm(_ d: Date) -> String { DateUtil.fmt("HH:mm", d) }

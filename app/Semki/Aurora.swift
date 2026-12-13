@@ -1,25 +1,116 @@
 import SwiftUI
 
+enum PrintStyle {
+    static let paper = Color(red: 0.963, green: 0.954, blue: 0.924)
+    static let ink = Color(white: 0.075)
+    static let vermilion = Color(red: 1, green: 0.32, blue: 0.095)
+}
+
 extension View {
-    func aurora(_ hue: Color, radius: CGFloat = 26, power: Double = 0.34) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    func aurora(_ hue: Color, radius: CGFloat = 12, power: Double = 0.34) -> some View {
+        let shape = RoundedRectangle(cornerRadius: min(radius, 12))
         return background {
-            ZStack {
-                Color(white: 0.043).opacity(0.89)
-                LinearGradient(colors: [hue.opacity(power * 0.52), .clear, hue.opacity(power * 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [hue.opacity(power), .clear], center: UnitPoint(x: 0.84, y: 1.16), startRadius: 0, endRadius: 145)
-                shape.strokeBorder(hue.opacity(power), lineWidth: 8).blur(radius: 10)
-                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.29), .clear, hue.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-            }.clipShape(shape).allowsHitTesting(false)
+            shape.fill(Color.white.opacity(0.90))
+                .overlay(shape.fill(hue.opacity(power * 0.32)))
+                .overlay(shape.strokeBorder(.black.opacity(0.08)))
         }.contentShape(shape)
     }
 }
 
 struct Orbit: View {
     let hue: Color
+    var body: some View { Circle().fill(PrintStyle.vermilion) }
+}
+
+struct Exposure: View {
+    var body: some View { Rectangle().fill(PrintStyle.vermilion.opacity(0.18)) }
+}
+
+struct PrintDock: View {
+    @ObservedObject var nav: Nav
+    let add: () -> Void
     var body: some View {
-        Circle().fill(RadialGradient(colors: [.white, hue, .indigo], center: UnitPoint(x: 0.28, y: 0.23), startRadius: 0, endRadius: 36))
-            .overlay(Circle().strokeBorder(.white.opacity(0.55)))
+        HStack(spacing: 0) {
+            item(2, "Обзор", "square.grid.2x2.fill")
+            item(0, "День", "clock")
+            Button(action: add) {
+                Image(systemName: "plus").font(.title2.bold()).foregroundStyle(.black)
+                    .frame(width: 50, height: 50).background(PrintStyle.vermilion, in: Circle())
+            }.accessibilityLabel("Новая съёмка")
+            item(1, "Период", "calendar")
+            item(3, "Настройки", "slider.horizontal.3")
+        }
+        .padding(.vertical, 9).padding(.horizontal, 6)
+        .background(PrintStyle.ink.ignoresSafeArea(edges: .bottom))
+        .buttonStyle(.plain)
+    }
+    private func item(_ id: Int, _ text: String, _ icon: String) -> some View {
+        Button { nav.tab = id } label: {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 19, weight: .medium))
+                Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.78)
+            }.frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
+                .foregroundStyle(nav.tab == id ? PrintStyle.vermilion : Color.white.opacity(0.82))
+        }.accessibilityAddTraits(nav.tab == id ? .isSelected : [])
+    }
+}
+
+struct Masthead: View {
+    let title: String
+    let code: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: 39, weight: .bold, design: .serif)).tracking(-1.5)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Spacer()
+            Text(code).font(.system(.caption, design: .monospaced).bold()).foregroundStyle(Theme.accent)
+        }.padding(.bottom, 9).overlay(alignment: .bottom) { Rectangle().frame(height: 2) }
+    }
+}
+
+struct DateCover: View {
+    @EnvironmentObject var nav: Nav
+    let open: () -> Void
+    var body: some View {
+        let d = nav.selected
+        VStack(spacing: 4) {
+            HStack {
+                Image(systemName: "camera.aperture").foregroundStyle(Theme.accent)
+                Text("КАДР").tracking(3).bold()
+                Spacer()
+                Button("Сегодня") { nav.selected = DateUtil.today() }
+                    .font(.subheadline.weight(.semibold))
+                Button(action: open) {
+                    Image(systemName: "calendar").frame(width: 40, height: 40)
+                        .background(PrintStyle.ink, in: Circle()).foregroundStyle(.white)
+                }.accessibilityLabel("Открыть месяц")
+            }
+            Button(action: open) {
+                HStack(spacing: 14) {
+                    Text(DateUtil.fmt("dd", d)).font(.system(size: 88, weight: .bold, design: .serif)).tracking(-5)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(DateUtil.fmt("MMMM", d)).font(.system(size: 29, weight: .medium, design: .serif))
+                        Text(DateUtil.fmt("EEEE", d).capitalized).font(.subheadline)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down")
+                }.lineLimit(1).minimumScaleFactor(0.65)
+            }.buttonStyle(.plain)
+        }
+    }
+}
+
+struct Reel: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let center = CGPoint(x: size.width * 0.94, y: size.height * 0.52)
+            for i in 0..<27 {
+                let radius = CGFloat(i) * 5 + 16
+                let rect = CGRect(x: center.x-radius, y: center.y-radius, width: radius*2, height: radius*2)
+                ctx.stroke(Path(ellipseIn: rect), with: .color(PrintStyle.vermilion), lineWidth: i % 6 == 0 ? 4 : 1.4)
+            }
+        }.mask(LinearGradient(colors: [.clear, .clear, .white], startPoint: .leading, endPoint: .trailing))
+        .allowsHitTesting(false)
     }
 }
 
@@ -27,68 +118,14 @@ struct DayTotals: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
     var body: some View {
-        HStack(spacing: 9) {
-            tile("Съёмки", store.shoots(on: nav.selected).count, .pink, "video")
-            tile("Пары", store.pairs(on: nav.selected).count, .cyan, "book")
-        }
-    }
-    private func tile(_ title: String, _ count: Int, _ hue: Color, _ symbol: String) -> some View {
         Button { nav.tab = 0 } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(title).font(.subheadline)
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption)
-                }
-                HStack(alignment: .bottom) {
-                    Text(String(count)).font(.system(size: 41, weight: .light)).contentTransition(.numericText())
-                    Spacer()
-                    Image(systemName: symbol).font(.title3.weight(.light)).padding(9)
-                        .background(.white.opacity(0.12), in: Circle())
-                }
-            }.foregroundStyle(.white).padding(16).aurora(hue, power: 0.79)
+            HStack {
+                Text("Съёмки  \(store.shoots(on: nav.selected).count)")
+                Spacer()
+                Text("Пары  \(store.pairs(on: nav.selected).count)")
+                Image(systemName: "arrow.up.right")
+            }.font(.system(.subheadline, design: .monospaced).weight(.medium))
+                .padding(.vertical, 10).overlay(alignment: .bottom) { Divider() }
         }.buttonStyle(.plain)
-    }
-}
-
-struct Exposure: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 38, style: .continuous)
-            .fill(LinearGradient(colors: [Color(red: 0.18, green: 0.21, blue: 0.37), Color(red: 0.37, green: 0.29, blue: 0.44), Color(red: 0.91, green: 0.42, blue: 0.28)], startPoint: .top, endPoint: .bottom))
-            .overlay {
-                RadialGradient(colors: [.black.opacity(0.88), .orange.opacity(0.32), .clear], center: UnitPoint(x: 0.5, y: 1.01), startRadius: 0, endRadius: 115)
-                    .scaleEffect(x: 1.5, y: 0.29, anchor: .bottom)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 38, style: .continuous).strokeBorder(.white.opacity(0.22)))
-    }
-}
-
-struct MatrixClock: View {
-    let value: String
-    private static let digits = [
-        [14,17,17,17,17,17,14], [4,12,4,4,4,4,14], [14,17,1,2,4,8,31],
-        [30,1,1,14,1,1,30], [2,6,10,18,31,2,2], [31,16,16,30,1,1,30],
-        [14,16,16,30,17,17,14], [31,1,2,4,8,8,8], [14,17,17,14,17,17,14],
-        [14,17,17,15,1,1,14], [0,4,4,0,4,4,0]
-    ]
-    var body: some View {
-        if value.contains(":") {
-            Canvas { context, size in
-                let step = min(size.width / CGFloat(value.count * 6), size.height / 7)
-                let left = (size.width - CGFloat(value.count * 6 - 1) * step) / 2
-                for (i, character) in value.enumerated() {
-                    let rows = Self.digits[character.wholeNumberValue ?? 10]
-                    for y in 0..<7 {
-                        for x in 0..<5 where rows[y] & (16 >> x) != 0 {
-                            let rect = CGRect(x: left + CGFloat(i*6+x)*step, y: CGFloat(y)*step, width: step*0.74, height: step*0.74)
-                            context.fill(Path(ellipseIn: rect), with: .color(.white))
-                        }
-                    }
-                }
-            }.frame(height: 42).accessibilityLabel(Text(value))
-        } else {
-            Text(value).font(.system(size: 42, weight: .light))
-        }
     }
 }

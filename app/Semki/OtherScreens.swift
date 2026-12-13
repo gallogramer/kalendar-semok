@@ -16,6 +16,7 @@ struct PeriodScreen: View {
                 Theme.background
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        Masthead(title: "Период", code: DateUtil.fmt("yyyy", from))
                         GlassEffectContainer(spacing: 8) {
                             VStack(spacing: 10) {
                                 HStack {
@@ -37,7 +38,7 @@ struct PeriodScreen: View {
                         }
 
                         let list = store.shoots(from: from, to: to)
-                        Text(summary(list)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(summary(list)).font(.headline).padding(14).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white).background { PrintStyle.ink.overlay { Reel() } }.clipShape(RoundedRectangle(cornerRadius: 10))
 
                         ForEach(days, id: \.self) { d in
                             let ss = store.shoots(on: d)
@@ -47,8 +48,8 @@ struct PeriodScreen: View {
                             if !ss.isEmpty || !es.isEmpty || !ds.isEmpty || showFree {
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
-                                        Text(DateUtil.fmt("EEEE, d MMMM", d).capitalized)
-                                            .font(.headline)
+                                        Text(DateUtil.fmt("d MMMM · EEE", d))
+                                            .font(.system(.title2, design: .serif).bold())
                                             .foregroundStyle(DateUtil.isToday(d) ? Theme.accent : .primary)
                                         Spacer()
                                         if !ps.isEmpty {
@@ -92,7 +93,7 @@ struct PeriodScreen: View {
                 }
                 .refreshable { await store.refresh(around: to) }
             }
-            .navigationTitle("Период")
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $edit) { t in ShootSheet(target: t).environmentObject(store) }
             .onChange(of: to) { _, d in Task { await store.refresh(around: d) } }
         }
